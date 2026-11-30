@@ -259,6 +259,21 @@
             cursor: pointer;
         }
 
+        .sample-no-undecide {
+            border: 0;
+            background: transparent;
+            color: #6b7c8f;
+            margin-right: auto;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+            .sample-no-undecide:hover {
+                color: #374e64;
+                text-decoration: underline;
+            }
+
         .sample-no-cancel {
             border: 1px solid #c5d3e0;
             background: #fff;
@@ -905,6 +920,9 @@
                 <div id="sampleNoError" class="sample-no-error"></div>
             </div>
             <div class="sample-no-actions">
+                <button id="sampleNoUndecideBtn" type="button" class="sample-no-undecide" onclick="resetToNotDecided()">
+                    <i class="fa-solid fa-circle-question"></i> Not decided
+                </button>
                 <button type="button" class="sample-no-cancel" onclick="closeSampleNoModal()">Cancel</button>
                 <button id="sampleNoSaveBtn" type="button" class="sample-no-save" onclick="saveSampleNo()">Save</button>
             </div>
@@ -1358,6 +1376,9 @@
             input.placeholder = `${prefix || "S"}01`;
             document.getElementById("sampleNoError").innerText = "";
             document.getElementById("sampleNoSaveBtn").disabled = false;
+            // Decided cards can be put back to "Not decided" from here.
+            document.getElementById("sampleNoUndecideBtn").style.visibility =
+                button.dataset.undecided === "1" ? "hidden" : "visible";
             document.getElementById("sampleNoModal").style.display = "flex";
             setTimeout(() => {
                 input.focus();
@@ -1368,6 +1389,28 @@
         function closeSampleNoModal() {
             document.getElementById("sampleNoModal").style.display = "none";
             sampleNoButton = null;
+        }
+
+        async function resetToNotDecided() {
+            if (!sampleNoButton) return;
+            const checkpointId = Number(sampleNoButton.dataset.checkpointId || 0);
+            const errorBox = document.getElementById("sampleNoError");
+            const undecideBtn = document.getElementById("sampleNoUndecideBtn");
+            undecideBtn.disabled = true;
+            try {
+                const response = await fetch(`${apiRoot}/api/ihm-survey/checkpoints/${checkpointId}/procedure`, {
+                    method: "PUT",
+                    headers: { "Content-Type": "application/json", "Accept": "application/json" },
+                    body: JSON.stringify({ procedureType: "NotDecided" })
+                });
+                if (!response.ok) throw new Error(await response.text() || `HTTP ${response.status}`);
+                rememberCard(checkpointId);
+                window.location.reload();
+            } catch (error) {
+                console.error("Failed to reset to Not decided", error);
+                errorBox.innerText = "Unable to update. Please try again.";
+                undecideBtn.disabled = false;
+            }
         }
 
         async function saveSampleNo(allowDuplicate = false) {
@@ -1419,10 +1462,9 @@
                     throw new Error(message || `HTTP ${response.status}`);
                 }
 
-                // Not decided: the letter typed set Sample / Visual, so refresh
-                // the card badge. Cleared numbers also refresh the card text.
-                // Cards keep the Excel order and the page returns to this card.
-                if (button.dataset.undecided === "1" || !value) {
+                // The number never changes the category. Cleared numbers refresh
+                // the card text; the page returns to this card.
+                if (!value) {
                     rememberCard(checkpointId);
                     window.location.reload();
                     return;
