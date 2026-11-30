@@ -732,6 +732,65 @@ namespace Survery_Certification_App_Consume.Controllers
             }
         }
 
+        // Downloads a checkpoint image through this site. The images live on
+        // the API host, and a browser will not "download" a file from another
+        // host (it opens it instead, or blocks the fetch because of CORS). The
+        // photo is looked up by id from the API, so only checkpoint photos can
+        // be fetched here.
+        [HttpGet]
+        public async Task<IActionResult> DownloadCheckpointPhoto(int checkpointId, int photoId, string? fileName)
+        {
+            try
+            {
+                var client = CreateApiClient();
+                var photos = await GetAsync<List<IhmSamplingPhotoDto>>(
+                    client,
+                    $"ihm-survey/checkpoints/{checkpointId}/photos"
+                ) ?? new List<IhmSamplingPhotoDto>();
+
+                var photo = photos.FirstOrDefault(x => x.Id == photoId);
+                if (photo == null || string.IsNullOrWhiteSpace(photo.FilePath))
+                    return NotFound("Image not found.");
+
+                var apiRoot = (client.BaseAddress?.ToString() ?? "")
+                    .Replace("/api/", "/")
+                    .Replace("/api", "")
+                    .TrimEnd('/');
+                var path = photo.FilePath.Trim();
+                var imageUrl = path.StartsWith("http", StringComparison.OrdinalIgnoreCase)
+                    ? path
+                    : $"{apiRoot}/{path.TrimStart('/')}";
+
+                // Only fetch from the API's own host.
+                if (!Uri.TryCreate(imageUrl, UriKind.Absolute, out var imageUri) ||
+                    client.BaseAddress == null ||
+                    !string.Equals(imageUri.Host, client.BaseAddress.Host, StringComparison.OrdinalIgnoreCase))
+                {
+                    return BadRequest("Invalid image location.");
+                }
+
+                using var response = await client.GetAsync(imageUri);
+                if (!response.IsSuccessStatusCode)
+                    return StatusCode((int)response.StatusCode, "Unable to download the image.");
+
+                var bytes = await response.Content.ReadAsByteArrayAsync();
+                var contentType = response.Content.Headers.ContentType?.MediaType ?? "image/jpeg";
+
+                var safeName = string.IsNullOrWhiteSpace(fileName)
+                    ? $"checkpoint_{checkpointId}_{photoId}.jpg"
+                    : System.Text.RegularExpressions.Regex.Replace(fileName, @"[^A-Za-z0-9_.-]+", "_");
+                if (!System.IO.Path.HasExtension(safeName))
+                    safeName += ".jpg";
+
+                // File(...) with a name sends Content-Disposition: attachment.
+                return File(bytes, contentType, safeName);
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, "Unable to download the image: " + ex.Message);
+            }
+        }
+
         [HttpPost]
         public async Task<IActionResult> UploadCheckpointPhotos(int jobId, int checkpointId, List<IFormFile> files)
         {
