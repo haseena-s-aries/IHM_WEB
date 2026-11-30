@@ -2015,38 +2015,36 @@
             return `IHM_${code}${suffix}_${id}.jpg`;
         }
 
-        async function saveImageFile(url, fileName) {
-            try {
-                // Fetch as a blob so the browser saves the file instead of
-                // opening it (the image is on the API host).
-                const response = await fetch(url, { mode: "cors" });
-                if (!response.ok) throw new Error(`HTTP ${response.status}`);
-                const blob = await response.blob();
-                const objectUrl = URL.createObjectURL(blob);
-                const link = document.createElement("a");
-                link.href = objectUrl;
-                link.download = fileName;
-                document.body.appendChild(link);
-                link.click();
-                link.remove();
-                setTimeout(() => URL.revokeObjectURL(objectUrl), 4000);
-            } catch (error) {
-                console.warn("Blob download failed, opening image instead", error);
-                window.open(url, "_blank");
-            }
+        // Downloads go through this site (/SurveyJobs/DownloadCheckpointPhoto),
+        // which sends the file as an attachment. A direct link to the API host
+        // only opens the image in a new tab on the deployed site.
+        function downloadUrl(photo, index) {
+            const params = new URLSearchParams({
+                checkpointId: String(checkpointContext.checkpointId),
+                photoId: String(getValue(photo, "id", "Id")),
+                fileName: photoDownloadName(photo, index)
+            });
+            return `/SurveyJobs/DownloadCheckpointPhoto?${params.toString()}`;
         }
 
-        async function downloadPhoto(photoId, button) {
+        function triggerDownload(url) {
+            const link = document.createElement("a");
+            link.href = url;
+            link.rel = "noopener";
+            document.body.appendChild(link);
+            link.click();
+            link.remove();
+        }
+
+        function downloadPhoto(photoId, button) {
             const index = currentPhotos.findIndex(p => Number(getValue(p, "id", "Id")) === Number(photoId));
             const photo = currentPhotos[index];
             if (!photo) return;
-            const path = getValue(photo, "filePath", "FilePath");
-            if (button) button.disabled = true;
-            try {
-                await saveImageFile(normalizeUrl(path), photoDownloadName(photo, index));
-            } finally {
-                if (button) button.disabled = false;
+            if (button) {
+                button.disabled = true;
+                setTimeout(() => button.disabled = false, 1500);
             }
+            triggerDownload(downloadUrl(photo, index));
         }
 
         async function downloadAllPhotos(button) {
@@ -2056,11 +2054,9 @@
             try {
                 for (let i = 0; i < currentPhotos.length; i++) {
                     button.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> ${i + 1} / ${currentPhotos.length}`;
-                    const path = getValue(currentPhotos[i], "filePath", "FilePath");
-                    if (!path) continue;
-                    await saveImageFile(normalizeUrl(path), photoDownloadName(currentPhotos[i], i));
-                    // Small gap so the browser accepts several downloads.
-                    await new Promise(resolve => setTimeout(resolve, 350));
+                    triggerDownload(downloadUrl(currentPhotos[i], i));
+                    // Gap so the browser accepts several downloads in a row.
+                    await new Promise(resolve => setTimeout(resolve, 700));
                 }
             } finally {
                 button.innerHTML = original;
