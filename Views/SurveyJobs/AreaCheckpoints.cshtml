@@ -276,6 +276,11 @@
             cursor: wait;
         }
 
+        .cp-card.last-opened {
+            box-shadow: 0 0 0 3px rgba(11, 114, 133, .35);
+            transition: box-shadow .6s ease;
+        }
+
         .undecided {
             background: #eef1f5;
             color: #6b7c8f;
@@ -759,7 +764,8 @@
                 var surveyStatus = checkpoint.IsAudited ? "Surveyed" : "Not surveyed yet";
                 var auditStatus = AuditStatusValue(checkpoint.AuditStatus);
 
-                <article class="cp-card" onclick="window.location.href='/SurveyJobs/CheckpointDetail?jobId=@jobId&areaId=@Model.Id&checkpointId=@checkpoint.Id'">
+                <article class="cp-card" id="cp-@checkpoint.Id" data-checkpoint-id="@checkpoint.Id"
+                         onclick="rememberCard(@checkpoint.Id); window.location.href='/SurveyJobs/CheckpointDetail?jobId=@jobId&areaId=@Model.Id&checkpointId=@checkpoint.Id'">
                     <div class="cp-head">
                         <div class="cp-left">
                             <span class="type-badge @typeClass">
@@ -873,7 +879,7 @@
                                 <input type="hidden" name="Remarks" value="@checkpoint.Remarks" />
                                 <input type="hidden" name="LocationRemarks" value="@checkpoint.LocationRemarks" />
                                 <input type="hidden" name="ReturnToAreaList" value="true" />
-                                <select name="AuditStatus" class="audit-status-select" aria-label="Audit Result" onchange="event.stopPropagation(); this.form.submit();">
+                                <select name="AuditStatus" class="audit-status-select" aria-label="Audit Result" onchange="event.stopPropagation(); rememberCard(@checkpoint.Id); this.form.submit();">
                                     <option value="Pending" selected="@(auditStatus == "Pending")">Pending</option>
                                     
                                     <option value="Done" selected="@(auditStatus == "Done")">Done</option>
@@ -1307,6 +1313,32 @@
             return div.innerHTML;
         }
 
+        // ---- Return to the last opened card when coming back to this list ----
+        const lastCardKey = `ihm:lastCard:${location.pathname}:${new URLSearchParams(location.search).get("jobId")}:${new URLSearchParams(location.search).get("areaId")}`;
+
+        function rememberCard(checkpointId) {
+            try { sessionStorage.setItem(lastCardKey, String(checkpointId)); } catch { }
+        }
+
+        function restoreLastCard() {
+            let id = null;
+            try { id = sessionStorage.getItem(lastCardKey); } catch { }
+            if (!id) return;
+            const card = document.getElementById(`cp-${id}`);
+            if (!card) return;
+            card.scrollIntoView({ block: "center" });
+            card.classList.add("last-opened");
+            setTimeout(() => card.classList.remove("last-opened"), 2500);
+        }
+
+        // Also runs when the browser restores the page from its back/forward cache.
+        window.addEventListener("pageshow", restoreLastCard);
+        if (document.readyState === "loading") {
+            document.addEventListener("DOMContentLoaded", restoreLastCard);
+        } else {
+            restoreLastCard();
+        }
+
         // ---- Sample / visual number entered manually (S01, V01, ...) ----
         let sampleNoButton = null;
 
@@ -1347,11 +1379,12 @@
             const saveBtn = document.getElementById("sampleNoSaveBtn");
             const value = document.getElementById("sampleNoInput").value.trim().toUpperCase();
 
-            if (!/^[SV]\d+$/.test(value)) {
-                errorBox.innerText = `Enter S or V followed by a number, e.g. ${prefix || "S"}01`;
+            // Blank clears the number.
+            if (value && !/^[SV]\d+$/.test(value)) {
+                errorBox.innerText = `Enter S or V followed by a number, e.g. ${prefix || "S"}01 (or leave blank)`;
                 return;
             }
-            if (prefix && !value.startsWith(prefix)) {
+            if (value && prefix && !value.startsWith(prefix)) {
                 errorBox.innerText = prefix === "S"
                     ? 'This is a Sample checkpoint, so the number must start with S. Use "Change to V" first to make it Visual.'
                     : 'This is a Visual checkpoint, so the number must start with V. Use "Change to S" first to make it Sample.';
@@ -1387,8 +1420,10 @@
                 }
 
                 // Not decided: the letter typed set Sample / Visual, so refresh
-                // the card badge. Cards keep the Excel order, so it stays put.
-                if (button.dataset.undecided === "1") {
+                // the card badge. Cleared numbers also refresh the card text.
+                // Cards keep the Excel order and the page returns to this card.
+                if (button.dataset.undecided === "1" || !value) {
+                    rememberCard(checkpointId);
                     window.location.reload();
                     return;
                 }
@@ -1427,6 +1462,7 @@
                     throw new Error(await response.text() || `HTTP ${response.status}`);
                 }
                 // Cards keep the Excel order, so a reload does not move the card.
+                rememberCard(checkpointId);
                 window.location.reload();
             } catch (error) {
                 console.error("Failed to set checkpoint procedure", error);
@@ -1467,8 +1503,9 @@
                     throw new Error(message || `HTTP ${response.status}`);
                 }
 
-                // The server recalculates the ordered S/V number and marker label.
-                // Reload the card list so the type, number and status are all current.
+                // Reload the card list so the type, number and status are all
+                // current, and come back to this card.
+                rememberCard(checkpointId);
                 window.location.reload();
             } catch (error) {
                 console.error("Failed to change checkpoint procedure", error);
