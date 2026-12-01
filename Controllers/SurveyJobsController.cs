@@ -1402,7 +1402,10 @@ namespace Survery_Certification_App_Consume.Controllers
                     uploadedCount++;
                 }
 
-                TempData["SuccessMessage"] = $"{uploadedCount} layout file(s) uploaded successfully.";
+                // AJAX uploads show their own toast; a TempData message would
+                // otherwise pop up again on the next page load.
+                if (!isAjax)
+                    TempData["SuccessMessage"] = $"{uploadedCount} layout file(s) uploaded successfully.";
             }
             catch (Exception ex)
             {
