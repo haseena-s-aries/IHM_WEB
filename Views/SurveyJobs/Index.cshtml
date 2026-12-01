@@ -1028,12 +1028,9 @@
                 form.querySelectorAll(".machinery-area-checkbox").forEach(box => { box.checked = false; box.disabled = false; });
                 delete form.dataset.editLayoutId;
                 form.querySelector(".layout-add-to-list").innerHTML = '<i class="fa-solid fa-plus me-1"></i>Add to list';
-                // Reload after closing so newly added/edited/deleted layout rows
-                // are reflected immediately when the modal is opened again.
-                if (form.dataset.layoutChanged === "true") {
-                    delete form.dataset.layoutChanged;
-                    window.location.reload();
-                }
+                // The file list is refreshed in place (and again when the modal
+                // opens), so no page reload is needed.
+                delete form.dataset.layoutChanged;
             });
 
             form.addEventListener("submit", async function (event) {
@@ -1066,26 +1063,28 @@
                 const text = await response.text();
                 if (!response.ok) throw new Error(readLayoutError(text) || "Layout upload failed.");
 
-                // Keep the modal locked until the server confirms success. The
-                // user must see the success message before another action or
-                // reload is allowed.
-                form.querySelectorAll("button, input, select, textarea").forEach(control => {
-                    control.disabled = true;
-                });
                 uploadSucceeded = true;
+                let uploadedCount = 0;
+                try { uploadedCount = Number(JSON.parse(text)?.uploadedCount || 0); } catch { }
 
+                // Clear the pending list, close the modal straight away and
+                // confirm with a toast. The file list is refreshed in the
+                // background (one small request) instead of reloading the
+                // whole jobs page, which took several seconds.
                 form.querySelector(".pending-list").innerHTML = "";
                 form.querySelector(".pending-empty").classList.remove("d-none");
                 form.querySelectorAll(".layout-file-input").forEach(input => input.value = "");
                 delete form.dataset.editLayoutId;
-                form.dataset.layoutChanged = "true";
-                await loadLayoutOptions(form);
                 updateLayoutUploadSubmitState(form);
-                // The upload endpoint updates the database, but the current modal
-                // contains server-rendered attachment rows. Reload once so both GA
-                // and Machinery rows show the latest file name, link and id.
-                sessionStorage.setItem("ihm-layout-upload-success", "1");
-                window.location.reload();
+
+                const modalEl = form.closest(".modal");
+                if (modalEl && window.bootstrap?.Modal) {
+                    bootstrap.Modal.getOrCreateInstance(modalEl).hide();
+                }
+                showLayoutToast(uploadedCount > 1
+                    ? `${uploadedCount} layout files uploaded successfully.`
+                    : "Layout uploaded successfully.");
+                loadLayoutOptions(form);
             } catch (error) {
                 alert(error.message || "Layout upload failed.");
                 form.querySelectorAll("button, input, select, textarea").forEach(control => {
@@ -1093,8 +1092,8 @@
                 });
             } finally {
                 if (submitButton) {
-                    submitButton.disabled = uploadSucceeded;
                     submitButton.innerHTML = originalText;
+                    updateLayoutUploadSubmitState(form);
                 }
             }
             return false;
@@ -1357,6 +1356,88 @@
             }
         }
 
+        // Small non-blocking confirmation in the corner.
+        function showLayoutToast(message) {
+            let host = document.getElementById("layoutToastHost");
+            if (!host) {
+                host = document.createElement("div");
+                host.id = "layoutToastHost";
+                host.style.cssText = "position:fixed;top:18px;right:18px;z-index:2000;display:grid;gap:8px;";
+                document.body.appendChild(host);
+            }
+            const toast = document.createElement("div");
+            toast.setAttribute("role", "status");
+            toast.style.cssText = "display:flex;align-items:center;gap:10px;background:#0f5132;color:#fff;" +
+                "padding:10px 14px;border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.18);font-weight:600;" +
+                "transition:opacity .3s,transform .3s;opacity:0;transform:translateY(-6px);max-width:min(360px,calc(100vw - 36px));";
+            toast.innerHTML = `<i class="fa-solid fa-circle-check"></i><span></span>`;
+            toast.querySelector("span").textContent = message;
+            host.appendChild(toast);
+            requestAnimationFrame(() => { toast.style.opacity = "1"; toast.style.transform = "none"; });
+            setTimeout(() => {
+                toast.style.opacity = "0";
+                setTimeout(() => toast.remove(), 300);
+            }, 3000);
+        }
+
+        // Rebuilds the "Uploaded GA file" / "Uploaded Machinery files" lists
+        // from the layout-options response, so the modal is current without
+        // reloading the page.
+        function renderCurrentLayoutFiles(form, layouts) {
+            const get = (item, a, b) => item ? (item[a] ?? item[b]) : undefined;
+            const ga = layouts.find(x => String(get(x, "target", "Target") || "").toLowerCase() === "common");
+            const machinery = layouts.find(x => String(get(x, "target", "Target") || "").toLowerCase() === "machinery");
+
+            const gaSection = form.querySelector(".ga-current-file");
+            if (gaSection) {
+                const path = get(ga, "filePath", "FilePath");
+                const name = get(ga, "originalFileName", "OriginalFileName") || "GA layout";
+                gaSection.innerHTML = "";
+                if (path) {
+                    gaSection.innerHTML = `
+                        <div class="small text-uppercase fw-bold text-secondary mb-2">Uploaded GA file</div>
+                        <div class="small border rounded p-2 d-flex align-items-center gap-2">
+                            <i class="fa-regular fa-image text-primary"></i>
+                            <a class="btn btn-link text-start text-truncate flex-grow-1 p-0" target="_blank" rel="noopener" title="View GA layout"></a>
+                            <button type="button" class="btn btn-sm btn-outline-danger ms-auto delete-common-layout" title="Delete file"><i class="fa-solid fa-xmark"></i></button>
+                        </div>`;
+                    const link = gaSection.querySelector("a");
+                    link.href = path;
+                    link.textContent = name;
+                    gaSection.querySelector(".delete-common-layout").dataset.jobId = form.dataset.jobId;
+                }
+                const selectValue = form.querySelector(".area-layout-select")?.value;
+                gaSection.classList.toggle("d-none", !path || selectValue !== "common");
+            }
+
+            const filesSection = form.querySelector(".machinery-current-files");
+            if (filesSection) {
+                const files = get(machinery, "files", "Files") || [];
+                filesSection.innerHTML = files.length
+                    ? `<div class="small text-uppercase fw-bold text-secondary mb-2">Uploaded Machinery files</div>`
+                    : "";
+                files.forEach(file => {
+                    const id = String(get(file, "id", "Id") ?? "");
+                    const row = document.createElement("div");
+                    row.className = "small border rounded p-2 mb-1 machinery-file-row d-flex align-items-center gap-2";
+                    row.dataset.layoutId = id;
+                    row.dataset.assignedAreaIds = get(file, "assignedAreaIds", "AssignedAreaIds") || "";
+                    row.innerHTML = `
+                        <a class="btn btn-link text-start text-truncate flex-grow-1 machinery-file-view p-0" target="_blank" rel="noopener">
+                            <i class="fa-regular fa-image text-primary me-1"></i><span></span>
+                        </a>
+                        <button type="button" class="btn btn-sm btn-outline-secondary machinery-file-edit" title="Replace / edit areas"><i class="fa-solid fa-pen"></i></button>
+                        <button type="button" class="btn btn-sm btn-outline-danger delete-machinery-file" title="Delete file"><i class="fa-solid fa-xmark"></i></button>`;
+                    row.querySelector("a").href = get(file, "filePath", "FilePath") || "#";
+                    row.querySelector("span").textContent = get(file, "originalFileName", "OriginalFileName") || "Machinery layout";
+                    row.querySelector(".machinery-file-edit").dataset.layoutId = id;
+                    row.querySelector(".delete-machinery-file").dataset.layoutId = id;
+                    filesSection.appendChild(row);
+                });
+                filesSection.classList.toggle("d-none", files.length === 0);
+            }
+        }
+
         async function loadLayoutOptions(form) {
             if (form.dataset.layoutLoading === "true") {
                 return;
@@ -1393,6 +1474,7 @@
 
                 const data = responseText ? JSON.parse(responseText) : {};
                 const layouts = data.layouts || data.Layouts || [];
+                renderCurrentLayoutFiles(form, layouts);
                 select.innerHTML = "";
                 layouts.filter(layout => {
                     const target = layout.target || layout.Target || "";
@@ -1607,7 +1689,13 @@
                 const response = await fetch("/SurveyJobs/UpdateMachineryAssignment", { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: data });
                 if (response.ok) alert("Machinery area assignment updated.");
             }));
-            form.querySelectorAll(".delete-machinery-file").forEach(button => button.addEventListener("click", async function () {
+            // Delegated, so rows re-rendered after an upload keep working.
+            const onRowButton = (selector, handler) => form.addEventListener("click", event => {
+                const button = event.target.closest(selector);
+                if (button && form.contains(button)) handler.call(button, event);
+            });
+
+            onRowButton(".delete-machinery-file", async function () {
                 if (!confirm("Delete this Machinery file?")) return;
                 const data = new URLSearchParams({ jobId: form.dataset.jobId, layoutId: this.dataset.layoutId });
                 const response = await fetch("/SurveyJobs/DeleteMachineryFile", { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: data });
@@ -1617,9 +1705,9 @@
                 const files = form.querySelector(".machinery-current-files");
                 if (files && !files.querySelector(".machinery-file-row")) files.classList.add("d-none");
                 form.dataset.layoutChanged = "true";
-                alert("Machinery file deleted successfully.");
-            }));
-            form.querySelectorAll(".delete-common-layout").forEach(button => button.addEventListener("click", async function () {
+                showLayoutToast("Machinery file deleted.");
+            });
+            onRowButton(".delete-common-layout", async function () {
                 if (!confirm("Delete this GA Layout file?")) return;
 
                 const data = new FormData();
@@ -1652,14 +1740,14 @@
                         gaOption.dataset.filePath = "";
                     }
                     form.dataset.layoutChanged = "true";
-                    await loadLayoutOptions(form);
-                    alert("GA Layout deleted successfully.");
+                    loadLayoutOptions(form);
+                    showLayoutToast("GA Layout deleted.");
                 } catch (error) {
                     alert(error.message || "GA Layout delete failed.");
                     this.disabled = false;
                 }
-            }));
-            form.querySelectorAll(".machinery-file-edit").forEach(button => button.addEventListener("click", function () {
+            });
+            onRowButton(".machinery-file-edit", function () {
                 const row = this.closest(".machinery-file-row");
                 const select = form.querySelector(".area-layout-select");
                 select.value = "machinery";
@@ -1670,7 +1758,7 @@
                     box.disabled = false;
                 });
                 form.querySelector(".layout-add-to-list").innerHTML = '<i class="fa-solid fa-check me-1"></i>Update areas';
-            }));
+            });
         });
           
         
