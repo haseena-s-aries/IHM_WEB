@@ -1666,7 +1666,34 @@ button, input, textarea {
     line-height: 1.2;
 }
 
+.marked-image-progress-track {
+    width: 92px;
+    height: 5px;
+    overflow: hidden;
+    flex: 0 0 auto;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, .25);
+}
+
+.marked-image-progress-track > span {
+    display: block;
+    width: 0;
+    height: 100%;
+    border-radius: inherit;
+    background: #61e6c2;
+    transition: width .35s ease;
+}
+
+.marked-image-progress-text {
+    min-width: 30px;
+    color: #fff;
+    font-weight: 700;
+    text-align: right;
+}
+
     .marked-image-status-bar.compact #markedImageStatusItems {
+        flex: 1 1 auto;
+        min-width: 0;
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
@@ -1689,4 +1716,17 @@ button, input, textarea {
 
     .marked-image-refresh:hover {
         background: rgba(255, 255, 255, .16);
+    }
+
+    .marked-image-refresh:disabled {
+        cursor: wait;
+        opacity: .75;
+    }
+
+    .marked-image-refresh.is-refreshing i {
+        animation: marked-image-refresh-spin .8s linear infinite;
+    }
+
+    @keyframes marked-image-refresh-spin {
+        to { transform: rotate(360deg); }
     }

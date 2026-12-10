@@ -1148,15 +1148,43 @@
         return "missing";
     }
 
+    let markedImageStatusPollTimer = null;
+
+    function scheduleMarkedImageStatusPoll(items) {
+        const hasProcessingItem = (items || []).some(item => {
+            const status = markedItemStatus(item);
+            return status === "processing" || status === "pending" || status === "queued";
+        });
+
+        if (!hasProcessingItem) {
+            if (markedImageStatusPollTimer) {
+                clearTimeout(markedImageStatusPollTimer);
+                markedImageStatusPollTimer = null;
+            }
+            return;
+        }
+
+        if (!markedImageStatusPollTimer) {
+            markedImageStatusPollTimer = setTimeout(async () => {
+                markedImageStatusPollTimer = null;
+                await refreshMarkedImageStatus();
+            }, 5000);
+        }
+    }
+
     function renderMarkedImageStatus(items) {
         const container = document.getElementById("markedImageStatusItems");
         if (!container) return;
+
+        const progressFill = document.getElementById("markedImageProgressFill");
+        const progressText = document.getElementById("markedImageProgressText");
 
         const requiredSections = [
             { key: "appendix4", label: "Appendix 4" },
             { key: "hazardous", label: "Hazardous" }
         ];
 
+        const progressValues = [];
         const parts = requiredSections.map(section => {
             const item = (items || []).find(x => {
                 const name = normalizeMarkedSectionName(
@@ -1165,27 +1193,49 @@
                 return name.includes(section.key);
             });
 
-            if (!item) return `${section.label}: missing`;
+            if (!item) {
+                progressValues.push(0);
+                return `${section.label}: missing`;
+            }
 
             const status = markedItemStatus(item);
             const path = item.generatedImagePath || item.GeneratedImagePath || "";
             const ready = status === "completed" && path;
 
+            const percent = Number(item.progressPercent ?? item.ProgressPercent ?? (ready ? 100 : (status === "processing" ? 50 : 0)));
+            progressValues.push(Math.max(0, Math.min(100, percent)));
             return `${section.label}: ${ready ? "ready" : (status || "not ready")}`;
         });
 
         container.textContent = `Layout images - ${parts.join(" | ")}`;
+        const overall = Math.round(progressValues.reduce((sum, value) => sum + value, 0) / progressValues.length);
+        if (progressFill) progressFill.style.width = `${overall}%`;
+        if (progressText) progressText.textContent = `${overall}%`;
+        scheduleMarkedImageStatusPoll(items);
     }
+    let markedImageStatusRequestInFlight = false;
+
     async function refreshMarkedImageStatus() {
         const container = document.getElementById("markedImageStatusItems");
         if (!config.markedImageStatusUrl) return [];
+        if (markedImageStatusRequestInFlight) return [];
 
-        if (container) {
+        const refreshButton = document.getElementById("refreshMarkedImageStatus");
+        markedImageStatusRequestInFlight = true;
+        refreshButton?.classList.add("is-refreshing");
+        if (refreshButton) {
+            refreshButton.disabled = true;
+            refreshButton.title = "Updating layout image status...";
+        }
+
+        if (container && !container.textContent.trim()) {
             container.textContent = "Layout images: checking...";
         }
 
         try {
-            const response = await fetch(config.markedImageStatusUrl, {
+            const separator = config.markedImageStatusUrl.includes("?") ? "&" : "?";
+            const response = await fetch(`${config.markedImageStatusUrl}${separator}_ts=${Date.now()}`, {
+                cache: "no-store",
                 headers: {
                     "Accept": "application/json",
                     "X-Requested-With": "XMLHttpRequest"
@@ -1204,6 +1254,13 @@
         } catch (error) {
             if (container) container.textContent = "Unable to check marked image status.";
             return [];
+        } finally {
+            markedImageStatusRequestInFlight = false;
+            refreshButton?.classList.remove("is-refreshing");
+            if (refreshButton) {
+                refreshButton.disabled = false;
+                refreshButton.title = "Refresh layout image status";
+            }
         }
     }
 

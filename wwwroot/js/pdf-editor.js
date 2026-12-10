@@ -87,6 +87,38 @@ async function responseMessage(response, fallback) {
     return text;
 }
 
+async function fetchUpdatedPdf() {
+    const separator = config.pdfUrl.includes("?") ? "&" : "?";
+    let lastError = null;
+
+    for (let attempt = 1; attempt <= 3; attempt++) {
+        try {
+            const response = await fetch(`${config.pdfUrl}${separator}v=${Date.now()}-${attempt}`, {
+                credentials: "same-origin",
+                cache: "no-store"
+            });
+
+            if (!response.ok) {
+                throw new Error(await responseMessage(response, "Unable to open updated PDF."));
+            }
+
+            const contentType = response.headers.get("content-type") || "";
+            if (!contentType.toLowerCase().includes("application/pdf")) {
+                throw new Error("The server did not return a PDF. Your session may have expired.");
+            }
+
+            return await response.arrayBuffer();
+        } catch (error) {
+            lastError = error;
+            if (attempt < 3) {
+                await new Promise(resolve => setTimeout(resolve, 700 * attempt));
+            }
+        }
+    }
+
+    throw lastError || new Error("Unable to open updated PDF.");
+}
+
 async function loadFields() {
     const response = await fetch(
         `${config.loadUrl}?type=${encodeURIComponent(config.type)}&id=${config.id}`
@@ -692,18 +724,8 @@ async function generate() {
 
         status.textContent = "Opening edited PDF...";
 
-        const separator = config.pdfUrl.includes("?") ? "&" : "?";
-        const response = await fetch(`${config.pdfUrl}${separator}v=${Date.now()}`, {
-            credentials: "same-origin",
-            cache: "no-store"
-        });
-
-        if (!response.ok)
-            throw new Error(await responseMessage(response, "Unable to open updated PDF."));
-
         status.textContent = "Opening edited PDF...";
-        const generatedBlob = await response.blob();
-        const generatedBytes = await generatedBlob.arrayBuffer();
+        const generatedBytes = await fetchUpdatedPdf();
 
         selectedId = null;
         selectedPdfText = null;

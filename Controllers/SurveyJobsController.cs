@@ -677,6 +677,17 @@ namespace Survery_Certification_App_Consume.Controllers
                         // Plain-text error: show as is.
                     }
 
+                    if (Request.Headers.TryGetValue("X-Requested-With", out var requestedWith) &&
+                        string.Equals(requestedWith.ToString(), "XMLHttpRequest", StringComparison.OrdinalIgnoreCase))
+                    {
+                        return StatusCode((int)response.StatusCode, new
+                        {
+                            message = string.IsNullOrWhiteSpace(errorMessage)
+                                ? "Unable to save checkpoint."
+                                : errorMessage
+                        });
+                    }
+
                     TempData["ErrorMessage"] = string.IsNullOrWhiteSpace(errorMessage)
                         ? "Unable to save checkpoint."
                         : errorMessage;
@@ -689,6 +700,12 @@ namespace Survery_Certification_App_Consume.Controllers
                 }
 
                 TempData["SuccessMessage"] = "Checkpoint saved successfully.";
+
+                if (Request.Headers.TryGetValue("X-Requested-With", out var ajaxHeader) &&
+                    string.Equals(ajaxHeader.ToString(), "XMLHttpRequest", StringComparison.OrdinalIgnoreCase))
+                {
+                    return Ok(new { message = "Checkpoint saved successfully." });
+                }
             }
             catch (Exception ex)
             {
