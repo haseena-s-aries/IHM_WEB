@@ -278,6 +278,58 @@
             line-height: 1.5;
         }
 
+        /* Voice input (speech to text) for Remarks / Location Remarks */
+        .voice-field {
+            position: relative;
+        }
+
+            .voice-field textarea.field {
+                padding-right: 52px;
+            }
+
+        .voice-btn {
+            position: absolute;
+            right: 10px;
+            bottom: 10px;
+            width: 36px;
+            height: 36px;
+            border-radius: 50%;
+            border: 1px solid #c5d3e0;
+            background: #fff;
+            color: #0b7285;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: background .2s, color .2s, box-shadow .2s;
+        }
+
+            .voice-btn:hover {
+                background: #e6fcf5;
+            }
+
+            .voice-btn.listening {
+                background: #ff5252;
+                border-color: #ff5252;
+                color: #fff;
+                box-shadow: 0 0 0 6px rgba(255, 82, 82, .18);
+            }
+
+        .voice-unsupported .voice-btn {
+            display: none;
+        }
+
+        .voice-status {
+            min-height: 16px;
+            margin-top: 6px;
+            font-size: 12px;
+            color: #607d9a;
+        }
+
+            .voice-status.error {
+                color: #d6336c;
+            }
+
         .field-row {
             display: grid;
             grid-template-columns: 170px 1fr;
@@ -1009,11 +1061,23 @@
 
                 <div class="card-box">
                     <label class="section-label" for="remarks">Remarks</label>
-                    <textarea id="remarks" name="Remarks" class="field" placeholder="Enter remarks...">@Raw(Model.Remarks)</textarea>
+                    <div class="voice-field">
+                        <textarea id="remarks" name="Remarks" class="field" placeholder="Enter remarks...">@Raw(Model.Remarks)</textarea>
+                        <button type="button" class="voice-btn" data-voice-target="remarks" title="Speak to type" aria-label="Speak to type remarks">
+                            <i class="fa-solid fa-microphone"></i>
+                        </button>
+                    </div>
+                    <div class="voice-status" data-voice-status="remarks" aria-live="polite"></div>
                 </div>
                 <div class="card-box">
                     <label class="section-label" for="locationRemarks">Location Remarks</label>
-                    <textarea id="locationRemarks" name="LocationRemarks" class="field" placeholder="Enter location remarks here...">@Raw(Model.LocationRemarks)</textarea>
+                    <div class="voice-field">
+                        <textarea id="locationRemarks" name="LocationRemarks" class="field" placeholder="Enter location remarks here...">@Raw(Model.LocationRemarks)</textarea>
+                        <button type="button" class="voice-btn" data-voice-target="locationRemarks" title="Speak to type" aria-label="Speak to type location remarks">
+                            <i class="fa-solid fa-microphone"></i>
+                        </button>
+                    </div>
+                    <div class="voice-status" data-voice-status="locationRemarks" aria-live="polite"></div>
                 </div>
             </section>
         </form>
@@ -1090,6 +1154,120 @@
     </main>
 
     <script>
+        // ---- Voice input (speech to text) for Remarks / Location Remarks ----
+        // Uses the browser's speech recognition (Chrome / Edge). Where it is not
+        // available the microphone buttons are hidden.
+        (function () {
+            const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+            if (!Recognition) {
+                document.documentElement.classList.add("voice-unsupported");
+                return;
+            }
+
+            let recognition = null;
+            let activeButton = null;
+            let activeTextarea = null;
+            let baseText = "";
+
+            function statusFor(button) {
+                return document.querySelector(`[data-voice-status="${button.dataset.voiceTarget}"]`);
+            }
+
+            function setStatus(button, message, isError) {
+                const box = statusFor(button);
+                if (!box) return;
+                box.textContent = message || "";
+                box.classList.toggle("error", !!isError);
+            }
+
+            function resetButton(button) {
+                if (!button) return;
+                button.classList.remove("listening");
+                button.title = "Speak to type";
+                button.innerHTML = '<i class="fa-solid fa-microphone"></i>';
+            }
+
+            function stop() {
+                if (recognition) {
+                    try { recognition.stop(); } catch { }
+                }
+            }
+
+            function start(button) {
+                const textarea = document.getElementById(button.dataset.voiceTarget);
+                if (!textarea) return;
+
+                recognition = new Recognition();
+                recognition.lang = "en-US";
+                recognition.continuous = true;
+                recognition.interimResults = true;
+
+                activeButton = button;
+                activeTextarea = textarea;
+                baseText = textarea.value.replace(/\s+$/, "");
+
+                recognition.onresult = event => {
+                    let spoken = "";
+                    for (let i = 0; i < event.results.length; i++) {
+                        spoken += event.results[i][0].transcript;
+                    }
+                    spoken = spoken.trim();
+                    if (!spoken) return;
+                    activeTextarea.value = baseText ? `${baseText} ${spoken}` : spoken;
+                    activeTextarea.dispatchEvent(new Event("input", { bubbles: true }));
+                };
+
+                recognition.onerror = event => {
+                    const messages = {
+                        "not-allowed": "Allow microphone access in the browser to use voice input.",
+                        "service-not-allowed": "Allow microphone access in the browser to use voice input.",
+                        "no-speech": "Didn't catch that. Click the mic and try again.",
+                        "audio-capture": "No microphone found.",
+                        "network": "Voice input needs an internet connection."
+                    };
+                    if (event.error === "aborted") return;
+                    setStatus(button, messages[event.error] || "Voice input stopped. Please try again.", true);
+                };
+
+                recognition.onend = () => {
+                    resetButton(activeButton);
+                    const box = activeButton ? statusFor(activeButton) : null;
+                    if (box && !box.classList.contains("error")) setStatus(activeButton, "");
+                    recognition = null;
+                    activeButton = null;
+                    activeTextarea = null;
+                };
+
+                button.classList.add("listening");
+                button.title = "Stop voice input";
+                button.innerHTML = '<i class="fa-solid fa-stop"></i>';
+                setStatus(button, "Listening... speak now. Click the button again to stop.");
+                recognition.start();
+            }
+
+            document.querySelectorAll(".voice-btn").forEach(button => {
+                button.addEventListener("click", event => {
+                    event.preventDefault();
+                    if (activeButton === button) {
+                        stop();
+                        return;
+                    }
+                    if (activeButton) {
+                        // Another field is listening: stop it, then start here.
+                        const next = button;
+                        const previous = recognition;
+                        if (previous) previous.onend = () => {
+                            resetButton(activeButton);
+                            recognition = null; activeButton = null; activeTextarea = null;
+                            start(next);
+                        };
+                        stop();
+                        return;
+                    }
+                    start(button);
+                });
+            });
+        })();
         const checkpointContext = {
             jobId: @jobId,
             areaId: @areaId,
