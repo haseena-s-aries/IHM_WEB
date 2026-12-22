@@ -1310,16 +1310,24 @@
             }
         }
 
-        pin.addEventListener("dblclick", removeThisMarker);
+        // A marker pin must never be removed on a single click.  Use the
+        // second click as the double-tap signal so this works consistently on
+        // desktop and touch browsers, where dblclick is not always emitted.
+        let pinClickTimer = null;
+        pin.addEventListener("click", function (event) {
+            event.preventDefault();
+            event.stopPropagation();
 
-        pin.addEventListener("touchend", function (event) {
-            const now = Date.now();
-
-            if (now - lastMarkerTapTime < 400) {
+            if (pinClickTimer) {
+                clearTimeout(pinClickTimer);
+                pinClickTimer = null;
                 removeThisMarker(event);
+                return;
             }
 
-            lastMarkerTapTime = now;
+            pinClickTimer = setTimeout(function () {
+                pinClickTimer = null;
+            }, MARKER_CLICK_DELAY);
         });
 
             document.getElementById("markerPins").appendChild(pin);
