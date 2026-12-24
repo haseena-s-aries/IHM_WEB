@@ -418,6 +418,28 @@
             white-space: pre-wrap;
         }
 
+        .ai-lines {
+            display: grid;
+            grid-template-columns: max-content 1fr;
+            gap: 4px 12px;
+            align-items: baseline;
+        }
+
+            .ai-lines dt {
+                font-size: 11px;
+                font-weight: 700;
+                text-transform: uppercase;
+                letter-spacing: .03em;
+                color: #6d4bd1;
+            }
+
+            .ai-lines dd {
+                margin: 0;
+                font-size: 14px;
+                font-weight: 650;
+                color: #102033;
+            }
+
         .ai-original {
             margin-top: 4px;
             font-size: 12px;
@@ -1467,13 +1489,23 @@
                 return `<div class="ai-chips">${shown.map(([k, v]) => `<span>${esc(k)}: ${esc(v)}</span>`).join("")}</div>`;
             }
 
-            function fieldBlock(key, title, suggested, original, extra) {
+            // Remarks shown as labelled lines. Only used when the lines add up
+            // to exactly the text that "Use" puts in the box.
+            function remarkLines(suggested, finding) {
+                const lines = [["Observation", finding.observation], ["Condition", finding.condition], ["Recommendation", finding.recommendation]]
+                    .map(([k, v]) => [k, (v || "").trim()])
+                    .filter(([, v]) => v);
+                if (!lines.length || lines.map(([, v]) => v).join(" ") !== suggested.trim()) return "";
+                return `<dl class="ai-lines">${lines.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl>`;
+            }
+
+            function fieldBlock(key, title, suggested, original, extra, bodyHtml) {
                 if (!suggested) return "";
                 const same = suggested.trim() === (original || "").trim();
                 return `
                     <div class="ai-field" data-ai-field="${key}">
                         <div class="ai-field-title">${esc(title)}</div>
-                        <div class="ai-suggested">${esc(suggested)}</div>
+                        ${bodyHtml || `<div class="ai-suggested">${esc(suggested)}</div>`}
                         <div class="ai-original">Original: ${original ? esc(original) : "<em>(empty)</em>"}</div>
                         ${extra || ""}
                         <div class="ai-actions">
@@ -1494,7 +1526,8 @@
                     chips([["Area", loc.area], ["Side", loc.side], ["Near", loc.nearReference], ["Frame", loc.frame]]);
 
                 const blocks =
-                    fieldBlock("remarks", "Remarks", result.suggestedRemarks, originals.remarks, remarksExtra) +
+                    fieldBlock("remarks", "Remarks", result.suggestedRemarks, originals.remarks, remarksExtra,
+                        result.suggestedRemarks ? remarkLines(result.suggestedRemarks, finding) : "") +
                     fieldBlock("locationRemarks", "Location Remarks", result.suggestedLocationRemarks, originals.locationRemarks, locationExtra);
 
                 if (!blocks) {
