@@ -1730,30 +1730,3 @@ button, input, textarea {
     @keyframes marked-image-refresh-spin {
         to { transform: rotate(360deg); }
     }
-
-/* Part I listing check */
-.p1-check { margin-top: 6px; padding: 13px; border: 1px solid #e1e7ee; border-radius: 13px; background: #fff; }
-.p1-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; }
-.p1-head strong { font-size: 12px; color: var(--ink); }
-.p1-head strong i { color: var(--blue); margin-right: 4px; }
-.p1-head p { margin: 3px 0 0; color: var(--muted); font-size: 10px; }
-.p1-summary { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; font-size: 11px; }
-.p1-chip { padding: 3px 9px; border-radius: 999px; background: #eef2f7; color: var(--ink); }
-.p1-chip b { font-weight: 700; }
-.p1-chip.ok { background: #e7f5ee; color: var(--green); }
-.p1-chip.problem { background: #fdecec; color: var(--red); }
-.p1-chip.warning { background: #fff4e0; color: var(--amber); }
-.p1-muted { color: var(--muted); }
-.p1-issues { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 6px; }
-.p1-issues:empty { display: none; }
-.p1-issue { display: grid; grid-template-columns: 20px 1fr; gap: 6px; padding: 7px 9px; border-radius: 9px; font-size: 11px; line-height: 1.4; border-left: 3px solid transparent; background: #f8fafc; }
-.p1-issue.problem { border-left-color: var(--red); background: #fff6f6; }
-.p1-issue.warning { border-left-color: var(--amber); background: #fffaf1; }
-.p1-issue.info { border-left-color: var(--blue); background: #f4f8ff; }
-.p1-issue i { margin-top: 2px; }
-.p1-issue.problem i { color: var(--red); }
-.p1-issue.warning i { color: var(--amber); }
-.p1-issue.info i { color: var(--blue); }
-.p1-item { font-weight: 600; color: var(--ink); }
-.p1-tag { display: inline-block; margin-right: 6px; padding: 0 6px; border-radius: 5px; background: var(--navy); color: #fff; font-size: 10px; }
-.p1-more { border: 0; background: none; color: var(--blue); font-size: 11px; padding: 2px 0; cursor: pointer; justify-self: start; }
