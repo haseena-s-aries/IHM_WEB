@@ -235,6 +235,26 @@ namespace Survery_Certification_App_Consume.Controllers
                 "application/json"
             );
         }
+        /// <summary>Part I listing check (read-only), shown above tables I-1 / I-2 / I-3.</summary>
+        [HttpGet]
+        public async Task<IActionResult> PartOneCheck(int jobId)
+        {
+            try
+            {
+                var response = await CreateApiClient()
+                    .GetAsync($"ihm-survey/jobs/{jobId}/part-one-check");
+
+                if (!response.IsSuccessStatusCode)
+                    return StatusCode((int)response.StatusCode, "The Part I check is not available right now.");
+
+                return Content(await response.Content.ReadAsStringAsync(), "application/json");
+            }
+            catch (HttpRequestException)
+            {
+                return StatusCode(503, "The Part I check is not available right now.");
+            }
+        }
+
         public IActionResult ViewPdf(int jobId)
         {
             ViewBag.JobId = jobId;

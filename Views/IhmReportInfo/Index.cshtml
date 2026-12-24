@@ -287,6 +287,17 @@
                             <i class="fa-solid fa-chevron-up chevron"></i>
                         </button>
                         <div class="section-body">
+                            <div class="p1-check" id="partOneCheck" data-url="@Url.Action("PartOneCheck", "IhmReportInfo", new { jobId = Model.JobId })">
+                                <div class="p1-head">
+                                    <div>
+                                        <strong><i class="fa-solid fa-list-check"></i> Part I listing check</strong>
+                                        <p>Checks what will be listed in tables I-1, I-2 and I-3 before you generate the report. Uses saved data.</p>
+                                    </div>
+                                    <button class="mini-button" type="button" id="partOneCheckRun"><i class="fa-solid fa-rotate"></i> Re-check</button>
+                                </div>
+                                <div class="p1-summary" id="partOneCheckSummary"><span class="p1-muted">Checking...</span></div>
+                                <ul class="p1-issues" id="partOneCheckIssues"></ul>
+                            </div>
                             <div class="table-block">
                                 <div class="table-toolbar">
                                     <div><span class="table-number">I-1</span><strong>Paints and coating systems</strong><p>Materials listed in Table A and Table B.</p></div>
@@ -684,5 +695,6 @@
 
     <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
     <script src="~/js/ihm-report.js" asp-append-version="true"></script>
+    <script src="~/js/ihm-part-one-check.js" asp-append-version="true"></script>
 </body>
 </html>
