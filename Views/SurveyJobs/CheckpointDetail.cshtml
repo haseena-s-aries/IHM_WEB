@@ -330,6 +330,157 @@
                 color: #d6336c;
             }
 
+        /* AI suggestion for Remarks / Location Remarks */
+        .ai-bar {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+
+        .ai-btn {
+            border: 1px solid #b197fc;
+            background: #f3f0ff;
+            color: #5f3dc4;
+            border-radius: 999px;
+            padding: 8px 14px;
+            font-size: 13px;
+            font-weight: 700;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+            .ai-btn:disabled {
+                opacity: .6;
+                cursor: wait;
+            }
+
+        .ai-hint {
+            font-size: 12px;
+            color: #607d9a;
+        }
+
+        .ai-panel {
+            display: none;
+            margin-top: 12px;
+            border: 1px solid #d0bfff;
+            border-radius: 14px;
+            background: #fbfaff;
+            padding: 14px;
+        }
+
+            .ai-panel.open {
+                display: block;
+            }
+
+        .ai-panel-head {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 10px;
+            font-weight: 800;
+            color: #5f3dc4;
+        }
+
+        .ai-badge {
+            font-size: 11px;
+            font-weight: 800;
+            background: #e5dbff;
+            color: #5f3dc4;
+            border-radius: 999px;
+            padding: 3px 9px;
+        }
+
+        .ai-field {
+            border-top: 1px dashed #d0bfff;
+            padding: 10px 0;
+        }
+
+            .ai-field:first-of-type {
+                border-top: 0;
+            }
+
+        .ai-field-title {
+            font-size: 12px;
+            font-weight: 800;
+            text-transform: uppercase;
+            letter-spacing: .04em;
+            color: #607d9a;
+            margin-bottom: 6px;
+        }
+
+        .ai-suggested {
+            font-size: 14px;
+            font-weight: 650;
+            color: #102033;
+            white-space: pre-wrap;
+        }
+
+        .ai-original {
+            margin-top: 4px;
+            font-size: 12px;
+            color: #607d9a;
+            white-space: pre-wrap;
+        }
+
+        .ai-chips {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+            margin-top: 6px;
+        }
+
+            .ai-chips span {
+                font-size: 11px;
+                background: #fff;
+                border: 1px solid #dee2e6;
+                border-radius: 999px;
+                padding: 2px 8px;
+                color: #343a40;
+            }
+
+        .ai-note {
+            margin-top: 6px;
+            font-size: 12px;
+            color: #e8590c;
+        }
+
+        .ai-actions {
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+            margin-top: 8px;
+        }
+
+            .ai-actions button {
+                border-radius: 10px;
+                border: 1px solid #c5d3e0;
+                background: #fff;
+                padding: 6px 12px;
+                font-size: 12px;
+                font-weight: 700;
+                cursor: pointer;
+            }
+
+                .ai-actions button.primary {
+                    background: #5f3dc4;
+                    border-color: #5f3dc4;
+                    color: #fff;
+                }
+
+        .ai-footer {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
+            margin-top: 6px;
+            font-size: 11px;
+            color: #868e96;
+        }
+
         .field-row {
             display: grid;
             grid-template-columns: 170px 1fr;
@@ -1079,6 +1230,15 @@
                     </div>
                     <div class="voice-status" data-voice-status="locationRemarks" aria-live="polite"></div>
                 </div>
+                <div class="card-box">
+                    <div class="ai-bar">
+                        <button type="button" class="ai-btn" id="aiSuggestBtn">
+                            <i class="fa-solid fa-wand-magic-sparkles"></i> <span>AI suggestion</span>
+                        </button>
+                        <span class="ai-hint" id="aiHint">Tidies up Remarks and Location Remarks. Nothing changes until you choose.</span>
+                    </div>
+                    <div class="ai-panel" id="aiPanel" aria-live="polite"></div>
+                </div>
             </section>
         </form>
 
@@ -1266,6 +1426,153 @@
                     }
                     start(button);
                 });
+            });
+        })();
+
+        // ---- AI suggestion for Remarks / Location Remarks ----
+        // Shows a suggestion next to the original text. The text boxes change
+        // only when the user presses "Use"; the page's normal Save saves it.
+        (function () {
+            const button = document.getElementById("aiSuggestBtn");
+            const panel = document.getElementById("aiPanel");
+            const hint = document.getElementById("aiHint");
+            if (!button || !panel) return;
+
+            const remarksBox = document.getElementById("remarks");
+            const locationBox = document.getElementById("locationRemarks");
+            const hidden = name => (document.querySelector(`input[type="hidden"][name="${name}"]`) || {}).value || "";
+            let undo = null;
+
+            const esc = value => String(value ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+            function setBusy(busy) {
+                button.disabled = busy;
+                button.querySelector("span").textContent = busy ? "Thinking..." : "AI suggestion";
+                button.querySelector("i").className = busy ? "fa-solid fa-spinner fa-spin" : "fa-solid fa-wand-magic-sparkles";
+            }
+
+            function showMessage(text, isError) {
+                hint.textContent = text;
+                hint.style.color = isError ? "#d6336c" : "";
+            }
+
+            function setValue(box, value) {
+                box.value = value;
+                box.dispatchEvent(new Event("input", { bubbles: true }));
+            }
+
+            function chips(items) {
+                const shown = items.filter(([, v]) => v);
+                if (!shown.length) return "";
+                return `<div class="ai-chips">${shown.map(([k, v]) => `<span>${esc(k)}: ${esc(v)}</span>`).join("")}</div>`;
+            }
+
+            function fieldBlock(key, title, suggested, original, extra) {
+                if (!suggested) return "";
+                const same = suggested.trim() === (original || "").trim();
+                return `
+                    <div class="ai-field" data-ai-field="${key}">
+                        <div class="ai-field-title">${esc(title)}</div>
+                        <div class="ai-suggested">${esc(suggested)}</div>
+                        <div class="ai-original">Original: ${original ? esc(original) : "<em>(empty)</em>"}</div>
+                        ${extra || ""}
+                        <div class="ai-actions">
+                            ${same ? '<span class="ai-hint">Same as the original.</span>' : `<button type="button" class="primary" data-ai-use="${key}">Use</button>`}
+                        </div>
+                    </div>`;
+            }
+
+            function render(result, originals) {
+                const loc = result.location || {};
+                const finding = result.finding || {};
+                const remarksExtra =
+                    (result.movedToRemarks ? `<div class="ai-note"><i class="fa-solid fa-right-left"></i> Moved from Location Remarks: "${esc(result.movedToRemarks)}"</div>` : "") +
+                    chips([["Severity", finding.severity && finding.severity !== "None" ? finding.severity : ""],
+                           ["Follow-up", finding.requiresFollowUp ? "Needed" : ""]]);
+                const locationExtra =
+                    (result.movedToLocationRemarks ? `<div class="ai-note"><i class="fa-solid fa-right-left"></i> Moved from Remarks: "${esc(result.movedToLocationRemarks)}"</div>` : "") +
+                    chips([["Area", loc.area], ["Side", loc.side], ["Near", loc.nearReference], ["Frame", loc.frame]]);
+
+                const blocks =
+                    fieldBlock("remarks", "Remarks", result.suggestedRemarks, originals.remarks, remarksExtra) +
+                    fieldBlock("locationRemarks", "Location Remarks", result.suggestedLocationRemarks, originals.locationRemarks, locationExtra);
+
+                if (!blocks) {
+                    panel.innerHTML = "";
+                    panel.classList.remove("open");
+                    showMessage("No suggestion for this text. You can keep it as it is.", false);
+                    return;
+                }
+
+                const canUseBoth = !!result.suggestedRemarks && !!result.suggestedLocationRemarks;
+                panel.innerHTML = `
+                    <div class="ai-panel-head"><span><i class="fa-solid fa-wand-magic-sparkles"></i> AI suggestion</span><span class="ai-badge">AI-assisted</span></div>
+                    ${blocks}
+                    <div class="ai-actions">
+                        ${canUseBoth ? '<button type="button" class="primary" data-ai-use="both">Use both</button>' : ""}
+                        <button type="button" data-ai-close>Keep original</button>
+                    </div>
+                    <div class="ai-footer"><span>Check the suggestion before saving. It only changes the text boxes; press Save to keep it.</span><span>Model: ${esc(result.model || "")}</span></div>`;
+                panel.classList.add("open");
+                showMessage("Review the suggestion below.", false);
+
+                panel.querySelectorAll("[data-ai-use]").forEach(b => b.addEventListener("click", () => {
+                    const which = b.dataset.aiUse;
+                    undo = { remarks: remarksBox.value, locationRemarks: locationBox.value };
+                    if ((which === "remarks" || which === "both") && result.suggestedRemarks) setValue(remarksBox, result.suggestedRemarks);
+                    if ((which === "locationRemarks" || which === "both") && result.suggestedLocationRemarks) setValue(locationBox, result.suggestedLocationRemarks);
+                    panel.classList.remove("open");
+                    panel.innerHTML = "";
+                    hint.innerHTML = 'AI suggestion applied (AI-assisted). Press Save to keep it. <a href="#" id="aiUndo">Undo</a>';
+                    hint.style.color = "";
+                    document.getElementById("aiUndo").addEventListener("click", e => {
+                        e.preventDefault();
+                        if (!undo) return;
+                        setValue(remarksBox, undo.remarks);
+                        setValue(locationBox, undo.locationRemarks);
+                        undo = null;
+                        showMessage("Original text restored.", false);
+                    });
+                }));
+                panel.querySelector("[data-ai-close]").addEventListener("click", () => {
+                    panel.classList.remove("open");
+                    panel.innerHTML = "";
+                    showMessage("Kept the original text.", false);
+                });
+            }
+
+            button.addEventListener("click", async () => {
+                const originals = { remarks: remarksBox.value.trim(), locationRemarks: locationBox.value.trim() };
+                if (!originals.remarks && !originals.locationRemarks) {
+                    showMessage("Type or speak something in Remarks or Location Remarks first.", true);
+                    return;
+                }
+                setBusy(true);
+                showMessage("Getting a suggestion... this can take a few seconds.", false);
+                try {
+                    const response = await fetch("/SurveyJobs/SuggestRemarks", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({
+                            remarks: originals.remarks,
+                            locationRemarks: originals.locationRemarks,
+                            equipmentName: hidden("EquipmentName"),
+                            component: hidden("Component"),
+                            location: hidden("Location"),
+                            hazardousMaterial: hidden("HazardousMaterial")
+                        })
+                    });
+                    const text = await response.text();
+                    if (!response.ok) {
+                        showMessage(text && text.length < 200 ? text : "AI suggestions are not available right now.", true);
+                        return;
+                    }
+                    render(JSON.parse(text), originals);
+                } catch {
+                    showMessage("AI suggestions are not available right now. Please try again.", true);
+                } finally {
+                    setBusy(false);
+                }
             });
         })();
         const checkpointContext = {

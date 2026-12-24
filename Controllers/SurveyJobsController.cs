@@ -900,6 +900,46 @@ namespace Survery_Certification_App_Consume.Controllers
             return Content(body, "application/json");
         }
 
+        // AI suggestion for Remarks / Location Remarks (backend + Ollama).
+        // Read-only: nothing is saved until the user presses Save.
+        [HttpPost]
+        public async Task<IActionResult> SuggestRemarks([FromBody] RemarkSuggestionRequest request)
+        {
+            var client = CreateApiClient();
+            client.Timeout = TimeSpan.FromSeconds(120);
+
+            try
+            {
+                var response = await client.PostAsJsonAsync("ihm-survey/ai/remark-suggestion", request);
+                var body = await response.Content.ReadAsStringAsync();
+
+                if (!response.IsSuccessStatusCode)
+                {
+                    Response.StatusCode = (int)response.StatusCode;
+                    return Content(string.IsNullOrWhiteSpace(body)
+                        ? "AI suggestions are not available right now."
+                        : body);
+                }
+
+                return Content(body, "application/json");
+            }
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+            {
+                Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
+                return Content("AI suggestions are not available right now. Please try again.");
+            }
+        }
+
+        public class RemarkSuggestionRequest
+        {
+            public string? Remarks { get; set; }
+            public string? LocationRemarks { get; set; }
+            public string? EquipmentName { get; set; }
+            public string? Component { get; set; }
+            public string? Location { get; set; }
+            public string? HazardousMaterial { get; set; }
+        }
+
         public class AppendixThreeSelectionRequest
         {
             public List<int> PhotoIds { get; set; } = new();
