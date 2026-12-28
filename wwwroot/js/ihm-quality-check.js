@@ -114,20 +114,83 @@
 
     runBtn.addEventListener("click", run);
 
-    // Before generating: ask only when problems remain. The question is asked
-    // right inside the click (no waiting), so the PDF tab is not blocked;
-    // OK or an unavailable check continues exactly as before.
-    document.getElementById("generatePdfButton")?.addEventListener("click", event => {
-        if (!last || !last.problems) return;
-        const ok = window.confirm(
-            `The report check found ${last.problems} problem(s)` +
-            (last.warnings ? ` and ${last.warnings} warning(s)` : "") +
-            ".\n\nGenerate the report anyway?");
-        if (!ok) {
-            event.preventDefault();
-            event.stopImmediatePropagation();
-            box.scrollIntoView({ behavior: "smooth", block: "start" });
-        }
+    // Before generating: when problems remain, show them in a window on the
+    // page (not a plain alert). "Generate anyway" continues exactly as before;
+    // with no problems, or if the check is unavailable, nothing is shown.
+    const generateBtn = document.getElementById("generatePdfButton");
+    let bypass = false;
+    let modal = null;
+
+    function closeModal() {
+        if (!modal) return;
+        modal.remove();
+        modal = null;
+        document.body.classList.remove("qc-modal-open");
+        document.removeEventListener("keydown", onKey);
+    }
+
+    function onKey(event) {
+        if (event.key === "Escape") closeModal();
+    }
+
+    function openModal(data) {
+        closeModal();
+        modal = el("div", "qc-modal-backdrop");
+        modal.setAttribute("role", "dialog");
+        modal.setAttribute("aria-modal", "true");
+        modal.setAttribute("aria-labelledby", "qcModalTitle");
+
+        const dialog = el("div", "qc-modal");
+        const head = el("div", "qc-modal-head");
+        const title = el("h2", "", "Check before generating the report");
+        title.id = "qcModalTitle";
+        const x = el("button", "qc-modal-x");
+        x.type = "button";
+        x.setAttribute("aria-label", "Close");
+        x.appendChild(el("i", "fa-solid fa-xmark"));
+        x.addEventListener("click", closeModal);
+        head.append(title, x);
+
+        const intro = el("p", "qc-modal-intro",
+            "These checkpoints have problems that will show in the report. Open a checkpoint to fix it (it opens in a new tab), or generate the report anyway.");
+
+        const chips = el("div", "qc-summary");
+        if (data.problems) chips.appendChild(chip("Problems", data.problems, "problem"));
+        if (data.warnings) chips.appendChild(chip("Warnings", data.warnings, "warning"));
+        if (data.infos) chips.appendChild(chip("Info", data.infos, "info"));
+        chips.appendChild(chip("Checkpoints checked", data.checkpoints || 0));
+
+        const list = el("ul", "qc-list qc-modal-list");
+        group(data.issues || []).forEach(g => list.appendChild(groupNode(g)));
+
+        const foot = el("div", "qc-modal-foot");
+        const close = el("button", "button secondary", "Close and fix");
+        close.type = "button";
+        close.addEventListener("click", closeModal);
+        const go = el("button", "button primary");
+        go.type = "button";
+        go.append(el("i", "fa-regular fa-file-pdf"), " Generate anyway");
+        go.addEventListener("click", () => {
+            closeModal();
+            bypass = true;
+            try { generateBtn.click(); } finally { bypass = false; }
+        });
+        foot.append(close, go);
+
+        dialog.append(head, intro, chips, list, foot);
+        modal.appendChild(dialog);
+        modal.addEventListener("click", event => { if (event.target === modal) closeModal(); });
+        document.body.appendChild(modal);
+        document.body.classList.add("qc-modal-open");
+        document.addEventListener("keydown", onKey);
+        go.focus();
+    }
+
+    generateBtn?.addEventListener("click", event => {
+        if (bypass || !last || !last.problems) return;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        openModal(last);
     }, true);
 
     // Coming back to this tab (e.g. after fixing a checkpoint opened with
