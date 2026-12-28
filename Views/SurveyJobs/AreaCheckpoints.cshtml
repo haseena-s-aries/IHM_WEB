@@ -49,8 +49,28 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
-
+    <script>
+        // Coming back from a checkpoint: keep the page hidden until it is
+        // scrolled to the last opened card, so it opens there without jumping.
+        (function () {
+            try {
+                var q = new URLSearchParams(location.search);
+                var key = "ihm:lastCard:" + location.pathname + ":" + q.get("jobId") + ":" + q.get("areaId");
+                var id = sessionStorage.getItem(key);
+                var nav = ((performance.getEntriesByType && performance.getEntriesByType("navigation")[0]) || {}).type;
+                var fromCheckpoint = /\/SurveyJobs\/CheckpointDetail/i.test(document.referrer);
+                if (id && (fromCheckpoint || nav === "reload" || nav === "back_forward")) {
+                    if ("scrollRestoration" in history) history.scrollRestoration = "manual";
+                    window.__ihmRestoreCard = id;
+                    document.documentElement.classList.add("restoring-card");
+                    // Never leave the page hidden, whatever happens.
+                    setTimeout(function () { document.documentElement.classList.remove("restoring-card"); }, 1500);
+                }
+            } catch (e) { }
+        })();
+    </script>
     <style>
+        html.restoring-card body { visibility: hidden; }
 
         * {
             box-sizing: border-box;
@@ -906,6 +926,20 @@
                 </article>
             }
         </div>
+        <script>
+            // Runs right after the cards are in the page and before it is shown.
+            (function () {
+                var id = window.__ihmRestoreCard;
+                if (!id) return;
+                var card = document.getElementById("cp-" + id);
+                if (card) {
+                    var r = card.getBoundingClientRect();
+                    var top = r.top + window.scrollY - Math.max(0, (window.innerHeight - r.height) / 2);
+                    window.scrollTo(0, Math.max(0, top));
+                }
+                document.documentElement.classList.remove("restoring-card");
+            })();
+        </script>
     </main>
     <div id="sampleNoModal" class="marker-modal" onclick="if (event.target === this) closeSampleNoModal()">
         <div class="marker-panel sample-no-panel">
@@ -1346,13 +1380,13 @@
             try { sessionStorage.setItem(lastCardKey, String(checkpointId)); } catch { }
         }
 
+        // The scroll position is set before the page is shown (see the script
+        // after the card list); here we only highlight the card briefly.
         function restoreLastCard() {
-            let id = null;
-            try { id = sessionStorage.getItem(lastCardKey); } catch { }
+            const id = window.__ihmRestoreCard;
             if (!id) return;
             const card = document.getElementById(`cp-${id}`);
-            if (!card) return;
-            // card.scrollIntoView({ block: "center" });
+            if (!card || card.classList.contains("last-opened")) return;
             card.classList.add("last-opened");
             setTimeout(() => card.classList.remove("last-opened"), 2500);
         }
