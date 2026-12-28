@@ -418,6 +418,31 @@
             white-space: pre-wrap;
         }
 
+        .ai-assisted-note { display: none; margin-top: 6px; font-size: 12px; color: #6d4bd1; }
+        .ai-assisted-note.show { display: block; }
+        .ai-assisted-note b { font-weight: 800; }
+        .ai-lines {
+            display: grid;
+            grid-template-columns: max-content 1fr;
+            gap: 4px 12px;
+            align-items: baseline;
+        }
+
+            .ai-lines dt {
+                font-size: 11px;
+                font-weight: 700;
+                text-transform: uppercase;
+                letter-spacing: .03em;
+                color: #6d4bd1;
+            }
+
+            .ai-lines dd {
+                margin: 0;
+                font-size: 14px;
+                font-weight: 650;
+                color: #102033;
+            }
+
         .ai-original {
             margin-top: 4px;
             font-size: 12px;
@@ -1219,6 +1244,7 @@
                         </button>
                     </div>
                     <div class="voice-status" data-voice-status="remarks" aria-live="polite"></div>
+                    <div class="ai-assisted-note" data-ai-note="remarks"></div>
                 </div>
                 <div class="card-box">
                     <label class="section-label" for="locationRemarks">Location Remarks</label>
@@ -1229,6 +1255,7 @@
                         </button>
                     </div>
                     <div class="voice-status" data-voice-status="locationRemarks" aria-live="polite"></div>
+                    <div class="ai-assisted-note" data-ai-note="locationRemarks"></div>
                 </div>
                 <div class="card-box">
                     <div class="ai-bar">
@@ -1442,8 +1469,63 @@
             const locationBox = document.getElementById("locationRemarks");
             const hidden = name => (document.querySelector(`input[type="hidden"][name="${name}"]`) || {}).value || "";
             let undo = null;
+            let usedLogId = null;
+            const aiCheckpointId = Number(document.querySelector('input[name="CheckpointId"]')?.value || 0);
 
+            // AI-assisted history (saved on the server). Failures never block editing.
+            async function recordUse(which, result, originals) {
+                usedLogId = null;
+                if (!aiCheckpointId) return;
+                const f = result.finding || {};
+                try {
+                    const response = await fetch(`/SurveyJobs/RecordAiSuggestionUse?checkpointId=${aiCheckpointId}`, {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({
+                            appliedTo: which === "locationRemarks" ? "location" : which,
+                            source: "web",
+                            originalRemarks: originals.remarks,
+                            originalLocationRemarks: originals.locationRemarks,
+                            suggestedRemarks: result.suggestedRemarks || "",
+                            suggestedLocationRemarks: result.suggestedLocationRemarks || "",
+                            observation: f.observation || "",
+                            condition: f.condition || "",
+                            recommendation: f.recommendation || "",
+                            severity: f.severity || "",
+                            requiresFollowUp: !!f.requiresFollowUp,
+                            model: result.model || ""
+                        })
+                    });
+                    if (response.ok) usedLogId = (await response.json()).id || null;
+                } catch { /* history only */ }
+            }
+
+            async function undoUse() {
+                const id = usedLogId;
+                usedLogId = null;
+                if (!id) return;
+                try { await fetch(`/SurveyJobs/UndoAiSuggestionUse?id=${id}`, { method: "POST" }); } catch { /* history only */ }
+            }
+
+            async function loadAiStatus() {
+                if (!aiCheckpointId) return;
+                try {
+                    const response = await fetch(`/SurveyJobs/GetAiSuggestionStatus?checkpointId=${aiCheckpointId}`);
+                    if (!response.ok) return;
+                    const status = await response.json();
+                    [["remarks", status.remarks], ["locationRemarks", status.locationRemarks]].forEach(([key, info]) => {
+                        const note = document.querySelector(`[data-ai-note="${key}"]`);
+                        if (!note) return;
+                        if (!info || !info.savedMatches) { note.classList.remove("show"); note.innerHTML = ""; return; }
+                        const when = info.usedAt ? new Date(info.usedAt).toLocaleString() : "";
+                        const who = info.usedBy ? ` by ${esc(info.usedBy)}` : "";
+                        note.innerHTML = `<i class="fa-solid fa-wand-magic-sparkles"></i> <b>AI-assisted</b>${who}${when ? ` &middot; ${esc(when)}` : ""}${info.original ? ` &middot; original: &quot;${esc(info.original)}&quot;` : ""}`;
+                        note.classList.add("show");
+                    });
+                } catch { /* history only */ }
+            }
             const esc = value => String(value ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+            loadAiStatus();
 
             function setBusy(busy) {
                 button.disabled = busy;
@@ -1467,13 +1549,23 @@
                 return `<div class="ai-chips">${shown.map(([k, v]) => `<span>${esc(k)}: ${esc(v)}</span>`).join("")}</div>`;
             }
 
-            function fieldBlock(key, title, suggested, original, extra) {
+            // Remarks shown as labelled lines. Only used when the lines add up
+            // to exactly the text that "Use" puts in the box.
+            function remarkLines(suggested, finding) {
+                const lines = [["Observation", finding.observation], ["Condition", finding.condition], ["Recommendation", finding.recommendation]]
+                    .map(([k, v]) => [k, (v || "").trim()])
+                    .filter(([, v]) => v);
+                if (!lines.length || lines.map(([, v]) => v).join(" ") !== suggested.trim()) return "";
+                return `<dl class="ai-lines">${lines.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl>`;
+            }
+
+            function fieldBlock(key, title, suggested, original, extra, bodyHtml) {
                 if (!suggested) return "";
                 const same = suggested.trim() === (original || "").trim();
                 return `
                     <div class="ai-field" data-ai-field="${key}">
                         <div class="ai-field-title">${esc(title)}</div>
-                        <div class="ai-suggested">${esc(suggested)}</div>
+                        ${bodyHtml || `<div class="ai-suggested">${esc(suggested)}</div>`}
                         <div class="ai-original">Original: ${original ? esc(original) : "<em>(empty)</em>"}</div>
                         ${extra || ""}
                         <div class="ai-actions">
@@ -1494,7 +1586,8 @@
                     chips([["Area", loc.area], ["Side", loc.side], ["Near", loc.nearReference], ["Frame", loc.frame]]);
 
                 const blocks =
-                    fieldBlock("remarks", "Remarks", result.suggestedRemarks, originals.remarks, remarksExtra) +
+                    fieldBlock("remarks", "Remarks", result.suggestedRemarks, originals.remarks, remarksExtra,
+                        result.suggestedRemarks ? remarkLines(result.suggestedRemarks, finding) : "") +
                     fieldBlock("locationRemarks", "Location Remarks", result.suggestedLocationRemarks, originals.locationRemarks, locationExtra);
 
                 if (!blocks) {
@@ -1523,6 +1616,7 @@
                     if ((which === "locationRemarks" || which === "both") && result.suggestedLocationRemarks) setValue(locationBox, result.suggestedLocationRemarks);
                     panel.classList.remove("open");
                     panel.innerHTML = "";
+                    recordUse(which, result, originals);
                     hint.innerHTML = 'AI suggestion applied (AI-assisted). Press Save to keep it. <a href="#" id="aiUndo">Undo</a>';
                     hint.style.color = "";
                     document.getElementById("aiUndo").addEventListener("click", e => {
@@ -1531,6 +1625,7 @@
                         setValue(remarksBox, undo.remarks);
                         setValue(locationBox, undo.locationRemarks);
                         undo = null;
+                        undoUse();
                         showMessage("Original text restored.", false);
                     });
                 }));
