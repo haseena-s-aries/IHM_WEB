@@ -900,6 +900,37 @@ namespace Survery_Certification_App_Consume.Controllers
             return Content(body, "application/json");
         }
 
+        // AI-assisted history: record when "Use" is clicked, undo, and status.
+        // The remark text itself is still saved by the normal Save button.
+        [HttpPost]
+        public async Task<IActionResult> RecordAiSuggestionUse(int checkpointId, [FromBody] System.Text.Json.JsonElement body)
+            => await ForwardAiLog(c => c.PostAsync($"ihm-survey/checkpoints/{checkpointId}/ai-suggestion-log",
+                new StringContent(body.GetRawText(), System.Text.Encoding.UTF8, "application/json")));
+
+        [HttpPost]
+        public async Task<IActionResult> UndoAiSuggestionUse(int id)
+            => await ForwardAiLog(c => c.PostAsync($"ihm-survey/ai-suggestion-log/{id}/undo", null));
+
+        [HttpGet]
+        public async Task<IActionResult> GetAiSuggestionStatus(int checkpointId)
+            => await ForwardAiLog(c => c.GetAsync($"ihm-survey/checkpoints/{checkpointId}/ai-suggestion-log"));
+
+        private async Task<IActionResult> ForwardAiLog(Func<HttpClient, Task<HttpResponseMessage>> send)
+        {
+            try
+            {
+                var response = await send(CreateApiClient());
+                var text = await response.Content.ReadAsStringAsync();
+                Response.StatusCode = (int)response.StatusCode;
+                return Content(text, response.IsSuccessStatusCode ? "application/json" : "text/plain");
+            }
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+            {
+                Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
+                return Content("Could not reach the server.");
+            }
+        }
+
         // AI suggestion for Remarks / Location Remarks (backend + Ollama).
         // Read-only: nothing is saved until the user presses Save.
         [HttpPost]

@@ -418,6 +418,9 @@
             white-space: pre-wrap;
         }
 
+        .ai-assisted-note { display: none; margin-top: 6px; font-size: 12px; color: #6d4bd1; }
+        .ai-assisted-note.show { display: block; }
+        .ai-assisted-note b { font-weight: 800; }
         .ai-lines {
             display: grid;
             grid-template-columns: max-content 1fr;
@@ -1241,6 +1244,7 @@
                         </button>
                     </div>
                     <div class="voice-status" data-voice-status="remarks" aria-live="polite"></div>
+                    <div class="ai-assisted-note" data-ai-note="remarks"></div>
                 </div>
                 <div class="card-box">
                     <label class="section-label" for="locationRemarks">Location Remarks</label>
@@ -1251,6 +1255,7 @@
                         </button>
                     </div>
                     <div class="voice-status" data-voice-status="locationRemarks" aria-live="polite"></div>
+                    <div class="ai-assisted-note" data-ai-note="locationRemarks"></div>
                 </div>
                 <div class="card-box">
                     <div class="ai-bar">
@@ -1464,8 +1469,63 @@
             const locationBox = document.getElementById("locationRemarks");
             const hidden = name => (document.querySelector(`input[type="hidden"][name="${name}"]`) || {}).value || "";
             let undo = null;
+            let usedLogId = null;
+            const aiCheckpointId = Number(document.querySelector('input[name="CheckpointId"]')?.value || 0);
 
+            // AI-assisted history (saved on the server). Failures never block editing.
+            async function recordUse(which, result, originals) {
+                usedLogId = null;
+                if (!aiCheckpointId) return;
+                const f = result.finding || {};
+                try {
+                    const response = await fetch(`/SurveyJobs/RecordAiSuggestionUse?checkpointId=${aiCheckpointId}`, {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({
+                            appliedTo: which === "locationRemarks" ? "location" : which,
+                            source: "web",
+                            originalRemarks: originals.remarks,
+                            originalLocationRemarks: originals.locationRemarks,
+                            suggestedRemarks: result.suggestedRemarks || "",
+                            suggestedLocationRemarks: result.suggestedLocationRemarks || "",
+                            observation: f.observation || "",
+                            condition: f.condition || "",
+                            recommendation: f.recommendation || "",
+                            severity: f.severity || "",
+                            requiresFollowUp: !!f.requiresFollowUp,
+                            model: result.model || ""
+                        })
+                    });
+                    if (response.ok) usedLogId = (await response.json()).id || null;
+                } catch { /* history only */ }
+            }
+
+            async function undoUse() {
+                const id = usedLogId;
+                usedLogId = null;
+                if (!id) return;
+                try { await fetch(`/SurveyJobs/UndoAiSuggestionUse?id=${id}`, { method: "POST" }); } catch { /* history only */ }
+            }
+
+            async function loadAiStatus() {
+                if (!aiCheckpointId) return;
+                try {
+                    const response = await fetch(`/SurveyJobs/GetAiSuggestionStatus?checkpointId=${aiCheckpointId}`);
+                    if (!response.ok) return;
+                    const status = await response.json();
+                    [["remarks", status.remarks], ["locationRemarks", status.locationRemarks]].forEach(([key, info]) => {
+                        const note = document.querySelector(`[data-ai-note="${key}"]`);
+                        if (!note) return;
+                        if (!info || !info.savedMatches) { note.classList.remove("show"); note.innerHTML = ""; return; }
+                        const when = info.usedAt ? new Date(info.usedAt).toLocaleString() : "";
+                        const who = info.usedBy ? ` by ${esc(info.usedBy)}` : "";
+                        note.innerHTML = `<i class="fa-solid fa-wand-magic-sparkles"></i> <b>AI-assisted</b>${who}${when ? ` &middot; ${esc(when)}` : ""}${info.original ? ` &middot; original: &quot;${esc(info.original)}&quot;` : ""}`;
+                        note.classList.add("show");
+                    });
+                } catch { /* history only */ }
+            }
             const esc = value => String(value ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+            loadAiStatus();
 
             function setBusy(busy) {
                 button.disabled = busy;
@@ -1556,6 +1616,7 @@
                     if ((which === "locationRemarks" || which === "both") && result.suggestedLocationRemarks) setValue(locationBox, result.suggestedLocationRemarks);
                     panel.classList.remove("open");
                     panel.innerHTML = "";
+                    recordUse(which, result, originals);
                     hint.innerHTML = 'AI suggestion applied (AI-assisted). Press Save to keep it. <a href="#" id="aiUndo">Undo</a>';
                     hint.style.color = "";
                     document.getElementById("aiUndo").addEventListener("click", e => {
@@ -1564,6 +1625,7 @@
                         setValue(remarksBox, undo.remarks);
                         setValue(locationBox, undo.locationRemarks);
                         undo = null;
+                        undoUse();
                         showMessage("Original text restored.", false);
                     });
                 }));
