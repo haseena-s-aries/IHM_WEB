@@ -1,6 +1,7 @@
-// Report quality check: read-only list of problems shown above
-// "Save & generate PDF". It never changes data and never blocks the report:
-// when problems remain, it asks "Generate anyway?" and OK continues.
+// Report quality check: read-only list of problems and warnings shown above
+// "Save & generate PDF". It never changes data and never blocks the report.
+// The Problems / Warnings / Info badges filter the list. Before generating,
+// a window lists the problems and warnings; "Generate anyway" continues.
 (function () {
     const box = document.getElementById("qualityCheck");
     if (!box) return;
@@ -13,6 +14,7 @@
     const icons = { problem: "fa-circle-xmark", warning: "fa-triangle-exclamation", info: "fa-circle-info" };
     const rank = { problem: 0, warning: 1, info: 2 };
     let last = null;
+    let panelFilter = "all";
 
     function el(tag, cls, text) {
         const node = document.createElement(tag);
@@ -72,28 +74,53 @@
         return li;
     }
 
-    function render(data) {
-        last = data;
-        summaryEl.replaceChildren();
-        if (!data.problems && !data.warnings)
-            summaryEl.appendChild(chip("All good", "✓", "ok"));
-        if (data.problems) summaryEl.appendChild(chip("Problems", data.problems, "problem"));
-        if (data.warnings) summaryEl.appendChild(chip("Warnings", data.warnings, "warning"));
-        if (data.infos) summaryEl.appendChild(chip("Info", data.infos, "info"));
-        summaryEl.appendChild(chip("Checkpoints checked", data.checkpoints || 0));
+    // Badges that filter the list: All / Problems / Warnings / Info.
+    // Clicking the selected badge again shows everything.
+    function renderFiltered(summary, list, data, filter, onFilter, limit) {
+        const total = (data.problems || 0) + (data.warnings || 0) + (data.infos || 0);
+        summary.replaceChildren();
 
-        listEl.replaceChildren();
-        const groups = group(data.issues || []);
-        groups.slice(0, SHOW).forEach(g => listEl.appendChild(groupNode(g)));
-        if (groups.length > SHOW) {
-            const more = el("button", "qc-more", `Show ${groups.length - SHOW} more checkpoints`);
+        if (!data.problems && !data.warnings)
+            summary.appendChild(chip("All good", "✓", "ok"));
+
+        function filterChip(key, label, value, cls) {
+            const b = el("button", "qc-chip qc-filter" + (cls ? " " + cls : "") + (filter === key ? " active" : ""));
+            b.type = "button";
+            b.setAttribute("aria-pressed", filter === key ? "true" : "false");
+            b.title = key === "all" ? "Show everything" : `Show only ${label.toLowerCase()}`;
+            b.append(label + " ");
+            b.appendChild(el("b", "", String(value)));
+            b.addEventListener("click", () => onFilter(filter === key && key !== "all" ? "all" : key));
+            summary.appendChild(b);
+        }
+
+        if (total > 0 && (data.problems || data.warnings)) filterChip("all", "All", total, "");
+        if (data.problems) filterChip("problem", "Problems", data.problems, "problem");
+        if (data.warnings) filterChip("warning", "Warnings", data.warnings, "warning");
+        if (data.infos) filterChip("info", "Info", data.infos, "info");
+        summary.appendChild(chip("Checkpoints checked", data.checkpoints || 0));
+
+        const issues = (data.issues || []).filter(i => filter === "all" || i.level === filter);
+        const groups = group(issues);
+        list.replaceChildren();
+        const first = limit ? groups.slice(0, limit) : groups;
+        first.forEach(g => list.appendChild(groupNode(g)));
+        if (limit && groups.length > limit) {
+            const more = el("button", "qc-more", `Show ${groups.length - limit} more checkpoints`);
             more.type = "button";
             more.addEventListener("click", () => {
                 more.remove();
-                groups.slice(SHOW).forEach(g => listEl.appendChild(groupNode(g)));
+                groups.slice(limit).forEach(g => list.appendChild(groupNode(g)));
             });
-            listEl.appendChild(more);
+            list.appendChild(more);
         }
+    }
+
+    function render(data) {
+        last = data;
+        const has = { all: true, problem: !!data.problems, warning: !!data.warnings, info: !!data.infos };
+        if (!has[panelFilter]) panelFilter = "all";
+        renderFiltered(summaryEl, listEl, data, panelFilter, f => { panelFilter = f; render(data); }, SHOW);
     }
 
     async function run() {
@@ -114,9 +141,9 @@
 
     runBtn.addEventListener("click", run);
 
-    // Before generating: when problems remain, show them in a window on the
-    // page (not a plain alert). "Generate anyway" continues exactly as before;
-    // with no problems, or if the check is unavailable, nothing is shown.
+    // Before generating: when problems or warnings remain, show them in a
+    // window on the page. "Generate anyway" continues exactly as before; with
+    // nothing to show, or if the check is unavailable, nothing is shown.
     const generateBtn = document.getElementById("generatePdfButton");
     let bypass = false;
     let modal = null;
@@ -151,17 +178,15 @@
         x.addEventListener("click", closeModal);
         head.append(title, x);
 
-        const intro = el("p", "qc-modal-intro",
-            "These checkpoints have problems that will show in the report. Open a checkpoint to fix it (it opens in a new tab), or generate the report anyway.");
+        const intro = el("p", "qc-modal-intro", data.problems
+            ? "These checkpoints have problems that will show in the report. Open a checkpoint to fix it (it opens in a new tab), or generate the report anyway."
+            : "No problems found, but please check these warnings. Open a checkpoint to fix it (it opens in a new tab), or generate the report anyway.");
 
         const chips = el("div", "qc-summary");
-        if (data.problems) chips.appendChild(chip("Problems", data.problems, "problem"));
-        if (data.warnings) chips.appendChild(chip("Warnings", data.warnings, "warning"));
-        if (data.infos) chips.appendChild(chip("Info", data.infos, "info"));
-        chips.appendChild(chip("Checkpoints checked", data.checkpoints || 0));
-
         const list = el("ul", "qc-list qc-modal-list");
-        group(data.issues || []).forEach(g => list.appendChild(groupNode(g)));
+        let filter = "all";
+        const draw = () => renderFiltered(chips, list, data, filter, f => { filter = f; draw(); list.scrollTop = 0; }, 0);
+        draw();
 
         const foot = el("div", "qc-modal-foot");
         const close = el("button", "button secondary", "Close and fix");
@@ -187,7 +212,7 @@
     }
 
     generateBtn?.addEventListener("click", event => {
-        if (bypass || !last || !last.problems) return;
+        if (bypass || !last || (!last.problems && !last.warnings)) return;
         event.preventDefault();
         event.stopImmediatePropagation();
         openModal(last);

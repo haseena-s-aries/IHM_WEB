@@ -1778,3 +1778,10 @@ body.qc-modal-open { overflow: hidden; }
     .qc-modal-foot { flex-direction: column-reverse; }
     .qc-modal-foot .button { width: 100%; justify-content: center; }
 }
+
+/* Report quality check: filter badges */
+.qc-filter { border: 1px solid transparent; font: inherit; cursor: pointer; transition: .15s ease; }
+.qc-filter:hover { filter: brightness(.96); border-color: currentColor; }
+.qc-filter.active { border-color: currentColor; box-shadow: 0 0 0 2px rgba(23, 105, 224, .12); font-weight: 600; }
+.qc-filter.active::before { content: "✓ "; }
+.qc-filter:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
