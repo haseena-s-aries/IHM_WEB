@@ -235,6 +235,23 @@ namespace Survery_Certification_App_Consume.Controllers
                 "application/json"
             );
         }
+        /// <summary>Report quality check (read-only), shown above "Save & generate PDF".</summary>
+        [HttpGet]
+        public async Task<IActionResult> QualityCheck(int jobId)
+        {
+            try
+            {
+                var response = await CreateApiClient().GetAsync($"ihm-survey/jobs/{jobId}/quality-check");
+                if (!response.IsSuccessStatusCode)
+                    return StatusCode((int)response.StatusCode, "The report check is not available right now.");
+                return Content(await response.Content.ReadAsStringAsync(), "application/json");
+            }
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+            {
+                return StatusCode(503, "The report check is not available right now.");
+            }
+        }
+
         public IActionResult ViewPdf(int jobId)
         {
             ViewBag.JobId = jobId;

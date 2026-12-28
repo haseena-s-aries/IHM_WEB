@@ -1730,3 +1730,34 @@ button, input, textarea {
     @keyframes marked-image-refresh-spin {
         to { transform: rotate(360deg); }
     }
+
+/* Report quality check */
+.qc-check { margin: 18px 0 12px; padding: 14px; border: 1px solid #e1e7ee; border-radius: 13px; background: #fff; }
+.qc-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; }
+.qc-head strong { font-size: 13px; color: var(--ink); }
+.qc-head strong i { color: var(--blue); margin-right: 4px; }
+.qc-head p { margin: 3px 0 0; color: var(--muted); font-size: 11px; }
+.qc-summary { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; font-size: 11px; }
+.qc-chip { padding: 3px 10px; border-radius: 999px; background: #eef2f7; color: var(--ink); }
+.qc-chip b { font-weight: 700; }
+.qc-chip.ok { background: #e7f5ee; color: var(--green); }
+.qc-chip.problem { background: #fdecec; color: var(--red); }
+.qc-chip.warning { background: #fff4e0; color: var(--amber); }
+.qc-chip.info { background: #eaf2ff; color: var(--blue); }
+.qc-muted { color: var(--muted); }
+.qc-list { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 6px; }
+.qc-list:empty { display: none; }
+.qc-item { display: grid; grid-template-columns: 18px 1fr auto; gap: 8px; align-items: start; padding: 8px 10px; border-radius: 9px; font-size: 11.5px; line-height: 1.45; border-left: 3px solid transparent; background: #f8fafc; }
+.qc-item.problem { border-left-color: var(--red); background: #fff6f6; }
+.qc-item.warning { border-left-color: var(--amber); background: #fffaf1; }
+.qc-item.info { border-left-color: var(--blue); background: #f4f8ff; }
+.qc-item > i { margin-top: 2px; }
+.qc-item.problem > i { color: var(--red); }
+.qc-item.warning > i { color: var(--amber); }
+.qc-item.info > i { color: var(--blue); }
+.qc-label { font-weight: 700; color: var(--ink); }
+.qc-msgs { margin: 2px 0 0; padding-left: 16px; }
+.qc-msgs li.problem { color: var(--red); }
+.qc-open { font-size: 11px; color: var(--blue); text-decoration: none; white-space: nowrap; }
+.qc-open:hover { text-decoration: underline; }
+.qc-more { border: 0; background: none; color: var(--blue); font-size: 11px; padding: 2px 0; cursor: pointer; justify-self: start; }
