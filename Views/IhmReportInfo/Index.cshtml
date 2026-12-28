@@ -583,6 +583,20 @@
                         </div>
                     </section>
 
+                    <div class="qc-check" id="qualityCheck"
+                         data-url="@Url.Action("QualityCheck", "IhmReportInfo", new { jobId = Model.JobId })"
+                         data-job-id="@Model.JobId">
+                        <div class="qc-head">
+                            <div>
+                                <strong><i class="fa-solid fa-clipboard-check"></i> Report quality check</strong>
+                                <p>Checks the checkpoints for missing remarks, photos, numbers and conflicting values. It only lists problems; you can always generate the report. Uses saved data.</p>
+                            </div>
+                            <button class="mini-button" type="button" id="qualityCheckRun"><i class="fa-solid fa-rotate"></i> Re-check</button>
+                        </div>
+                        <div class="qc-summary" id="qualityCheckSummary"><span class="qc-muted">Checking...</span></div>
+                        <ul class="qc-list" id="qualityCheckList"></ul>
+                    </div>
+
                     <div class="bottom-actions">
                         <div>
                             <strong>Ready to save?</strong>
@@ -684,5 +698,6 @@
 
     <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
     <script src="~/js/ihm-report.js" asp-append-version="true"></script>
+    <script src="~/js/ihm-quality-check.js" asp-append-version="true"></script>
 </body>
 </html>
