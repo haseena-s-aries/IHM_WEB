@@ -514,6 +514,17 @@
                                             <i class="fa-solid fa-download"></i>
                                         </a>
 
+                                        @if (string.Equals(report.ReportType, "ihm", StringComparison.OrdinalIgnoreCase))
+                                        {
+                                            <a class="client-action-icon"
+                                               title="Survey summary"
+                                               target="_blank"
+                                               rel="noopener"
+                                               href="@Url.Action("Index", "IhmReportSummary", new { jobId = report.SurveyJobId ?? report.ReportId })">
+                                                <i class="fa-solid fa-list-check"></i>
+                                            </a>
+                                        }
+
                                         <button class="client-action-icon report-remark-btn"
                                                 type="button"
                                                 title="Send Remark"
