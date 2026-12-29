@@ -98,8 +98,8 @@
     }
 
     function imoLabel(v) {
-        const n = String(v || "").trim().replace(/^IMO[\s:.\-]*/i, "");
-        return n ? "IMO " + n : "";
+        const n = String(v || "").trim();
+        return n ? "IMO : " + n : "";
     }
 
     function norm(s) {
@@ -141,7 +141,7 @@
             const data = await res.json();
             const job = data.job || {};
             canEdit = !!data.canEdit;
-            const bits = [job.vesselName, imoLabel(job.imoNumber), job.jobNumber ? "Job " + job.jobNumber : "", formatDate(job.surveyDate)].filter(Boolean);
+            const bits = [job.vesselName, imoLabel(job.imoNumber), job.jobNumber ? "Job : " + String(job.jobNumber).trim() : "", formatDate(job.surveyDate)].filter(Boolean);
             $("sumJob").textContent = bits.join("  ·  ");
             document.title = "IHM Survey Summary" + (job.vesselName ? " – " + job.vesselName : "");
 
