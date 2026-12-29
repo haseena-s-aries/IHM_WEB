@@ -1,0 +1,66 @@
+@{
+    Layout = null;
+    var jobId = (int)ViewBag.JobId;
+    var isClient = (bool)ViewBag.IsClient;
+    var backUrl = isClient ? Url.Action("ClientDashboard", "Home") : Url.Action("Index", "IhmReportInfo", new { jobId });
+}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>IHM Survey Summary</title>
+    <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
+    <link rel="stylesheet" href="~/css/ihm-summary.css" asp-append-version="true" />
+</head>
+<body>
+    <div class="sum-page" id="summaryPage"
+         data-job-id="@jobId"
+         data-data-url="@Url.Action("Data", "IhmReportSummary", new { jobId })"
+         data-generate-url="@Url.Action("Generate", "IhmReportSummary", new { jobId })"
+         data-save-url="@Url.Action("Save", "IhmReportSummary", new { jobId })"
+         data-pdf-url="@Url.Action("Pdf", "IhmReportSummary", new { jobId })">
+
+        <header class="sum-top">
+            <a class="sum-back" href="@backUrl"><i class="fa-solid fa-arrow-left"></i> @(isClient ? "Back to reports" : "Back to report")</a>
+            <div class="sum-actions">
+                <button class="sum-btn ai" type="button" id="sumGenerate" hidden><i class="fa-solid fa-wand-magic-sparkles"></i> <span>Generate summary</span></button>
+                <button class="sum-btn primary" type="button" id="sumSave" hidden disabled><i class="fa-regular fa-floppy-disk"></i> Save</button>
+                <a class="sum-btn" id="sumView" target="_blank" rel="noopener" hidden><i class="fa-regular fa-eye"></i> View PDF</a>
+                <a class="sum-btn" id="sumDownload" hidden><i class="fa-solid fa-download"></i> Download PDF</a>
+            </div>
+        </header>
+
+        <main class="sum-card">
+            <div class="sum-head">
+                <h1>IHM Survey Summary</h1>
+                <p class="sum-job" id="sumJob">Loading…</p>
+                <p class="sum-note"><i class="fa-solid fa-circle-info"></i> This summary is separate from the IHM report and does not replace it.</p>
+            </div>
+
+            <div class="sum-status" id="sumStatus" hidden></div>
+            <div class="sum-banner" id="sumBanner" hidden></div>
+            <div class="sum-empty" id="sumEmpty" hidden></div>
+
+            <section class="sum-section" data-field="keyFindings" hidden>
+                <h2><i class="fa-solid fa-magnifying-glass-chart"></i> Key findings</h2>
+                <div class="sum-read"></div>
+                <textarea class="sum-edit" rows="6" aria-label="Key findings"></textarea>
+            </section>
+            <section class="sum-section" data-field="recommendations" hidden>
+                <h2><i class="fa-solid fa-list-check"></i> Recommendations</h2>
+                <div class="sum-read"></div>
+                <textarea class="sum-edit" rows="5" aria-label="Recommendations"></textarea>
+            </section>
+            <section class="sum-section internal" data-field="pendingActions" hidden>
+                <h2><i class="fa-solid fa-hourglass-half"></i> Pending actions <span class="sum-tag">Internal: not shown to clients</span></h2>
+                <div class="sum-read"></div>
+                <textarea class="sum-edit" rows="5" aria-label="Pending actions"></textarea>
+            </section>
+        </main>
+    </div>
+
+    <script src="~/js/ihm-summary.js" asp-append-version="true"></script>
+</body>
+</html>

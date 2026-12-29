@@ -602,6 +602,12 @@
                             <strong>Ready to save?</strong>
                             <span>Your report data will be synchronized with the IHM backend.</span>
                         </div>
+                        <a class="button secondary"
+                           href="@Url.Action("Index", "IhmReportSummary", new { jobId = Model.JobId })"
+                           target="_blank" rel="noopener"
+                           title="Short summary of key findings, recommendations and pending actions (separate from the IHM report)">
+                            <i class="fa-solid fa-wand-magic-sparkles"></i> Survey summary
+                        </a>
                         <button class="button secondary submit-action" type="submit">
                             <i class="fa-regular fa-floppy-disk"></i> Save report
                         </button>
