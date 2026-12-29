@@ -55,6 +55,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
+    <link rel="stylesheet" href="~/css/ihm-recommendation.css" asp-append-version="true" />
     <style>
         * {
             box-sizing: border-box;
@@ -1265,6 +1266,51 @@
                         <span class="ai-hint" id="aiHint">Tidies up Remarks and Location Remarks. Nothing changes until you choose.</span>
                     </div>
                     <div class="ai-panel" id="aiPanel" aria-live="polite"></div>
+                </div>
+                <div class="card-box rec-card" id="recCard"
+                     data-checkpoint-id="@Model.Id"
+                     data-get-url="@Url.Action("GetRecommendation", "SurveyJobs", new { checkpointId = Model.Id })"
+                     data-suggest-url="@Url.Action("SuggestRecommendation", "SurveyJobs", new { checkpointId = Model.Id })"
+                     data-save-url="@Url.Action("SaveRecommendation", "SurveyJobs", new { checkpointId = Model.Id })"
+                     data-delete-url="@Url.Action("DeleteRecommendation", "SurveyJobs", new { checkpointId = Model.Id })">
+                    <div class="rec-head">
+                        <span class="section-label">Recommendation</span>
+                        <div class="rec-head-actions">
+                            <button type="button" class="ai-btn" id="recSuggestBtn">
+                                <i class="fa-solid fa-wand-magic-sparkles"></i> <span>Suggest recommendation</span>
+                            </button>
+                            <button type="button" class="rec-link" id="recWriteBtn">Write manually</button>
+                        </div>
+                    </div>
+                    <div class="rec-msg" id="recMsg" aria-live="polite" hidden></div>
+                    <div class="rec-view" id="recView" hidden></div>
+                    <div class="rec-form" id="recForm" hidden>
+                        <div class="rec-draft-tag" id="recDraftTag" hidden><i class="fa-solid fa-wand-magic-sparkles"></i> AI draft - please review before approving</div>
+                        <label class="rec-label" for="recAction">Required action</label>
+                        <textarea id="recAction" class="field rec-input" rows="2" placeholder="e.g. Remove the corrosion and repair the affected area."></textarea>
+                        <label class="rec-label">Inspection / repair steps</label>
+                        <ol class="rec-steps" id="recSteps"></ol>
+                        <button type="button" class="rec-link" id="recAddStep"><i class="fa-solid fa-plus"></i> Add step</button>
+                        <div class="rec-row">
+                            <label class="rec-label" for="recPriority">Priority
+                                <select id="recPriority" class="rec-select">
+                                    <option>High</option>
+                                    <option selected>Medium</option>
+                                    <option>Low</option>
+                                </select>
+                            </label>
+                            <label class="rec-label" for="recFollow">Follow-up
+                                <select id="recFollow" class="rec-select">
+                                    <option value="true">Needed</option>
+                                    <option value="false" selected>Not needed</option>
+                                </select>
+                            </label>
+                        </div>
+                        <div class="rec-buttons">
+                            <button type="button" class="rec-approve" id="recApprove"><i class="fa-solid fa-check"></i> Approve</button>
+                            <button type="button" class="rec-cancel" id="recCancel">Discard</button>
+                        </div>
+                    </div>
                 </div>
             </section>
         </form>
@@ -2655,5 +2701,6 @@
             await loadPhotos();
         }
     </script>
+    <script src="~/js/ihm-recommendation.js" asp-append-version="true"></script>
 </body>
 </html>

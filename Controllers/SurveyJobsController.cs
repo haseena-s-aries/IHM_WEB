@@ -915,11 +915,32 @@ namespace Survery_Certification_App_Consume.Controllers
         public async Task<IActionResult> GetAiSuggestionStatus(int checkpointId)
             => await ForwardAiLog(c => c.GetAsync($"ihm-survey/checkpoints/{checkpointId}/ai-suggestion-log"));
 
-        private async Task<IActionResult> ForwardAiLog(Func<HttpClient, Task<HttpResponseMessage>> send)
+        // Checkpoint recommendation: AI draft (not saved), then approve/save.
+        [HttpGet]
+        public async Task<IActionResult> GetRecommendation(int checkpointId)
+            => await ForwardAiLog(c => c.GetAsync($"ihm-survey/checkpoints/{checkpointId}/recommendation"));
+
+        [HttpPost]
+        public async Task<IActionResult> SuggestRecommendation(int checkpointId, [FromBody] System.Text.Json.JsonElement body)
+            => await ForwardAiLog(c => c.PostAsync($"ihm-survey/checkpoints/{checkpointId}/recommendation/suggest",
+                new StringContent(body.GetRawText(), System.Text.Encoding.UTF8, "application/json")), TimeSpan.FromSeconds(120));
+
+        [HttpPost]
+        public async Task<IActionResult> SaveRecommendation(int checkpointId, [FromBody] System.Text.Json.JsonElement body)
+            => await ForwardAiLog(c => c.PutAsync($"ihm-survey/checkpoints/{checkpointId}/recommendation",
+                new StringContent(body.GetRawText(), System.Text.Encoding.UTF8, "application/json")));
+
+        [HttpPost]
+        public async Task<IActionResult> DeleteRecommendation(int checkpointId)
+            => await ForwardAiLog(c => c.DeleteAsync($"ihm-survey/checkpoints/{checkpointId}/recommendation"));
+
+        private async Task<IActionResult> ForwardAiLog(Func<HttpClient, Task<HttpResponseMessage>> send, TimeSpan? timeout = null)
         {
             try
             {
-                var response = await send(CreateApiClient());
+                var client = CreateApiClient();
+                if (timeout.HasValue) client.Timeout = timeout.Value;
+                var response = await send(client);
                 var text = await response.Content.ReadAsStringAsync();
                 Response.StatusCode = (int)response.StatusCode;
                 return Content(text, response.IsSuccessStatusCode ? "application/json" : "text/plain");
