@@ -982,31 +982,6 @@ namespace Survery_Certification_App_Consume.Controllers
             }
         }
 
-        // Translation of Remarks / Location Remarks to English (backend + Gemini).
-        [HttpPost]
-        public async Task<IActionResult> TranslateRemarks([FromBody] RemarkSuggestionRequest request)
-        {
-            var client = CreateApiClient();
-            client.Timeout = TimeSpan.FromSeconds(60);
-            try
-            {
-                var response = await client.PostAsJsonAsync("ihm-survey/ai/remark-translate",
-                    new { request.Remarks, request.LocationRemarks });
-                var body = await response.Content.ReadAsStringAsync();
-                if (!response.IsSuccessStatusCode)
-                {
-                    Response.StatusCode = (int)response.StatusCode;
-                    return Content(string.IsNullOrWhiteSpace(body) ? "Translation is not available right now." : body);
-                }
-                return Content(body, "application/json");
-            }
-            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
-            {
-                Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
-                return Content("Translation is not available right now. Please try again.");
-            }
-        }
-
         public class RemarkSuggestionRequest
         {
             public string? Remarks { get; set; }
