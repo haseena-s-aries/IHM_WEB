@@ -56,6 +56,7 @@
     <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
     <link rel="stylesheet" href="~/css/ihm-recommendation.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/ihm-photo-quality.css" asp-append-version="true" />
     <style>
         * {
             box-sizing: border-box;
@@ -2576,6 +2577,20 @@
         document.getElementById("photoInput").addEventListener("change", async event => {
             const files = Array.from(event.target.files || []);
             if (!files.length) return;
+            // Photo quality check (warning only): keep the photos or choose again.
+            if (window.IhmPhotoQuality) {
+                const checkBtn = document.getElementById("uploadBtn");
+                checkBtn.disabled = true;
+                checkBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Checking...';
+                const choice = await window.IhmPhotoQuality.review(files);
+                checkBtn.disabled = false;
+                checkBtn.innerHTML = '<i class="fa-solid fa-camera"></i> Add Checkpoint Images';
+                if (choice === "retry") {
+                    event.target.value = "";
+                    event.target.click();
+                    return;
+                }
+            }
             const button = document.getElementById("uploadBtn");
             button.disabled = true;
             button.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Uploading...';
@@ -2702,5 +2717,6 @@
         }
     </script>
     <script src="~/js/ihm-recommendation.js" asp-append-version="true"></script>
+    <script src="~/js/ihm-photo-quality.js" asp-append-version="true"></script>
 </body>
 </html>
