@@ -364,6 +364,16 @@
             color: #607d9a;
         }
 
+        .ai-translated {
+            margin-left: 8px;
+            font-size: 11px;
+            font-weight: 700;
+            color: #1971c2;
+            background: #e7f5ff;
+            border-radius: 999px;
+            padding: 2px 8px;
+        }
+
         .voice-lang {
             display: inline-flex;
             align-items: center;
@@ -1286,9 +1296,6 @@
                         <button type="button" class="ai-btn" id="aiSuggestBtn">
                             <i class="fa-solid fa-wand-magic-sparkles"></i> <span>AI suggestion</span>
                         </button>
-                        <button type="button" class="ai-btn" id="aiTranslateBtn" title="Translate Remarks and Location Remarks from any language to English">
-                            <i class="fa-solid fa-language"></i> <span>Translate to English</span>
-                        </button>
                         <label class="voice-lang" title="Language for the microphone buttons">
                             <i class="fa-solid fa-microphone"></i>
                             <select id="voiceLang" aria-label="Voice input language">
@@ -1326,7 +1333,7 @@
                             <option value="ro-RO">Romanian</option>
                             </select>
                         </label>
-                        <span class="ai-hint" id="aiHint">Tidies up Remarks and Location Remarks, or translates them to English. Nothing changes until you choose.</span>
+                        <span class="ai-hint" id="aiHint">Tidies up Remarks and Location Remarks (any language is translated to English). Nothing changes until you choose.</span>
                     </div>
                     <div class="ai-panel" id="aiPanel" aria-live="polite"></div>
                 </div>
@@ -1722,7 +1729,7 @@
 
                 const canUseBoth = !!result.suggestedRemarks && !!result.suggestedLocationRemarks;
                 const head = result.translatedFrom
-                    ? `<span><i class="fa-solid fa-language"></i> English translation (from ${esc(result.translatedFrom)})</span>`
+                    ? `<span><i class="fa-solid fa-wand-magic-sparkles"></i> AI suggestion <span class="ai-translated"><i class="fa-solid fa-language"></i> Translated from ${esc(result.translatedFrom)}</span></span>`
                     : '<span><i class="fa-solid fa-wand-magic-sparkles"></i> AI suggestion</span>';
                 panel.innerHTML = `
                     <div class="ai-panel-head">${head}<span class="ai-badge">AI-assisted</span></div>
@@ -1732,7 +1739,7 @@
                         <button type="button" data-ai-close>Keep original</button>
                     </div>
                     ${result.notice ? `<div class="ai-note">${esc(result.notice)}</div>` : ""}
-                    <div class="ai-footer"><span>Check the ${result.translatedFrom ? "translation" : "suggestion"} before saving. It only changes the text boxes; press Save to keep it.</span><span>Model: ${esc(result.model || "")}</span></div>`;
+                    <div class="ai-footer"><span>Check the suggestion${result.translatedFrom ? " (and the translation)" : ""} before saving. It only changes the text boxes; press Save to keep it.</span><span>Model: ${esc(result.model || "")}</span></div>`;
                 panel.classList.add("open");
                 showMessage("Review the suggestion below.", false);
 
@@ -1744,7 +1751,7 @@
                     panel.classList.remove("open");
                     panel.innerHTML = "";
                     recordUse(which, result, originals);
-                    hint.innerHTML = (result.translatedFrom ? 'English translation applied (AI-assisted).' : 'AI suggestion applied (AI-assisted).') + ' Press Save to keep it. <a href="#" id="aiUndo">Undo</a>';
+                    hint.innerHTML = 'AI suggestion applied (AI-assisted).' + ' Press Save to keep it. <a href="#" id="aiUndo">Undo</a>';
                     hint.style.color = "";
                     document.getElementById("aiUndo").addEventListener("click", e => {
                         e.preventDefault();
@@ -1794,61 +1801,6 @@
                     showMessage("AI suggestions are not available right now. Please try again.", true);
                 } finally {
                     setBusy(false);
-                }
-            });
-
-            // Translate to English (any language, also Malayalam typed in English letters).
-            const translateBtn = document.getElementById("aiTranslateBtn");
-            function setTranslateBusy(busy) {
-                if (!translateBtn) return;
-                translateBtn.disabled = busy;
-                translateBtn.querySelector("span").textContent = busy ? "Translating..." : "Translate to English";
-                translateBtn.querySelector("i").className = busy ? "fa-solid fa-spinner fa-spin" : "fa-solid fa-language";
-            }
-            if (translateBtn) translateBtn.addEventListener("click", async () => {
-                const originals = { remarks: remarksBox.value.trim(), locationRemarks: locationBox.value.trim() };
-                if (!originals.remarks && !originals.locationRemarks) {
-                    showMessage("Type or speak something in Remarks or Location Remarks first.", true);
-                    return;
-                }
-                setTranslateBusy(true);
-                showMessage("Translating...", false);
-                try {
-                    const response = await fetch("/SurveyJobs/TranslateRemarks", {
-                        method: "POST",
-                        headers: { "Content-Type": "application/json" },
-                        body: JSON.stringify({ remarks: originals.remarks, locationRemarks: originals.locationRemarks })
-                    });
-                    const text = await response.text();
-                    if (!response.ok) {
-                        const msg = (text || "").replace(/^"|"$/g, "");
-                        showMessage(msg && msg.length < 200 ? msg : "Translation is not available right now.", true);
-                        return;
-                    }
-                    const t = JSON.parse(text);
-                    if (t.isEnglish && !t.message) {
-                        panel.classList.remove("open");
-                        panel.innerHTML = "";
-                        showMessage("This text is already in English. Use AI suggestion to tidy it up.", false);
-                        return;
-                    }
-                    if (!t.translatedRemarks && !t.translatedLocationRemarks) {
-                        panel.classList.remove("open");
-                        panel.innerHTML = "";
-                        showMessage(t.message || "No translation for this text.", !!t.message);
-                        return;
-                    }
-                    render({
-                        suggestedRemarks: t.translatedRemarks || "",
-                        suggestedLocationRemarks: t.translatedLocationRemarks || "",
-                        translatedFrom: t.language || "another language",
-                        notice: t.message || "",
-                        model: t.model ? `${t.model} (translation)` : "translation"
-                    }, originals);
-                } catch {
-                    showMessage("Translation is not available right now. Please try again.", true);
-                } finally {
-                    setTranslateBusy(false);
                 }
             });
         })();
