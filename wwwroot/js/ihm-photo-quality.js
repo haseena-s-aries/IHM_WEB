@@ -5,7 +5,7 @@
     var L = {
         size: 512, darkMean: 35, dimMean: 50, dimP95: 90,
         clippedShare: 0.5, brightMean: 235,
-        blurSharpness: 50, blurMinContrast: 10, minSide: 600
+        blurSharpness: 100, blurMinContrast: 10, minSide: 600
     };
 
     function evaluate(gray, w, h, ow, oh) {
@@ -41,21 +41,41 @@
         return { issues: issues, brightness: mean, sharpness: sharp };
     }
 
+    // Area average resize: same formula as the app (PhotoQuality.boxResize).
+    function boxResize(src, sw, sh, w, h) {
+        if (sw === w && sh === h) return src;
+        var out = new Float64Array(w * h);
+        for (var y = 0; y < h; y++) {
+            var y0 = Math.floor(y * sh / h), y1 = Math.max(y0 + 1, Math.floor((y + 1) * sh / h));
+            for (var x = 0; x < w; x++) {
+                var x0 = Math.floor(x * sw / w), x1 = Math.max(x0 + 1, Math.floor((x + 1) * sw / w)), sum = 0;
+                for (var yy = y0; yy < y1; yy++) { var row = yy * sw; for (var xx = x0; xx < x1; xx++) sum += src[row + xx]; }
+                out[y * w + x] = sum / ((y1 - y0) * (x1 - x0));
+            }
+        }
+        return out;
+    }
+
     function analyzeFile(file) {
         if (!file || !/^image\//.test(file.type || "") || typeof createImageBitmap !== "function")
             return Promise.resolve({ issues: [] });
         return createImageBitmap(file, { imageOrientation: "from-image" }).then(function (bmp) {
-            var ow = bmp.width, oh = bmp.height, scale = Math.min(1, L.size / Math.max(ow, oh));
-            var w = Math.max(1, Math.round(ow * scale)), h = Math.max(1, Math.round(oh * scale));
+            var ow = bmp.width, oh = bmp.height;
+            // Work on the full photo (camera photos up to 2400 px); larger
+            // uploads are first drawn at 2400 px to keep memory low.
+            var pre = Math.min(1, 2400 / Math.max(ow, oh));
+            var sw = Math.max(1, Math.round(ow * pre)), sh = Math.max(1, Math.round(oh * pre));
             var canvas = document.createElement("canvas");
-            canvas.width = w; canvas.height = h;
+            canvas.width = sw; canvas.height = sh;
             var ctx = canvas.getContext("2d", { willReadFrequently: true });
             ctx.imageSmoothingQuality = "high";
-            ctx.drawImage(bmp, 0, 0, w, h);
+            ctx.drawImage(bmp, 0, 0, sw, sh);
             if (bmp.close) bmp.close();
-            var d = ctx.getImageData(0, 0, w, h).data, gray = new Float64Array(w * h);
-            for (var i = 0, j = 0; i < gray.length; i++, j += 4) gray[i] = 0.299 * d[j] + 0.587 * d[j + 1] + 0.114 * d[j + 2];
-            return evaluate(gray, w, h, ow, oh);
+            var d = ctx.getImageData(0, 0, sw, sh).data, full = new Float64Array(sw * sh);
+            for (var i = 0, j = 0; i < full.length; i++, j += 4) full[i] = 0.299 * d[j] + 0.587 * d[j + 1] + 0.114 * d[j + 2];
+            var scale = Math.min(1, L.size / Math.max(ow, oh));
+            var w = Math.max(1, Math.round(ow * scale)), h = Math.max(1, Math.round(oh * scale));
+            return evaluate(boxResize(full, sw, sh, w, h), w, h, ow, oh);
         }).catch(function () { return { issues: [] }; });
     }
 
