@@ -92,6 +92,7 @@
         add(f.area, `Area: ${f.area}`, "area");
         add(f.sampleType, f.sampleType === "S" ? "Samples" : "Visual", "sampleType");
         add(f.pendingType, PENDING[f.pendingType] || f.pendingType, "pendingType");
+        add(f.emptyField, f.emptyField === "remarks" ? "Remarks empty" : "Location remarks empty", "emptyField");
         if (f.from || f.to) list.push({ text: `Date: ${f.from || "…"} to ${f.to || "…"}`, remove: () => { f.from = null; f.to = null; } });
         return list;
     }
