@@ -1,0 +1,70 @@
+@{
+    Layout = null;
+    var isClient = (bool)ViewBag.IsClient;
+    var backUrl = (string)ViewBag.BackUrl;
+}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Ask &amp; Search Reports</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
+    <link rel="stylesheet" href="~/css/ihm-search.css" asp-append-version="true" />
+</head>
+<body>
+    <div class="srch-page" id="searchPage"
+         data-query-url="@Url.Action("Query", "IhmSearch")"
+         data-is-client="@(isClient ? "true" : "false")"
+         data-initial="@ViewBag.Query">
+
+        <header class="srch-top">
+            <a class="srch-back" href="@backUrl"><i class="fa-solid fa-arrow-left"></i> Back to dashboard</a>
+        </header>
+
+        <main class="srch-card">
+            <h1><i class="fa-solid fa-magnifying-glass"></i> Ask &amp; Search Reports</h1>
+            <p class="srch-sub">Ask a question in your own words. Results include only the vessels and reports you can access.</p>
+
+            <form class="srch-box" id="searchForm" autocomplete="off">
+                <input type="text" id="searchInput" maxlength="300"
+                       placeholder="e.g. Show all vessels with open corrosion recommendations" aria-label="Question" />
+                <button type="button" class="srch-mic" id="searchMic" title="Speak" aria-label="Speak" hidden><i class="fa-solid fa-microphone"></i></button>
+                <button type="submit" class="srch-go" id="searchGo"><i class="fa-solid fa-magnifying-glass"></i><span>Search</span></button>
+            </form>
+
+            <div class="srch-examples" id="searchExamples">
+                <span>Try:</span>
+                <button type="button">Show all vessels with open corrosion recommendations</button>
+                <button type="button">Vessels with asbestos found</button>
+                <button type="button">High priority recommendations</button>
+                <button type="button">Leakage in engine room</button>
+                @if (!isClient)
+                {
+                    <button type="button">Checkpoints not marked on the layout</button>
+                }
+            </div>
+
+            <div class="srch-filters" id="searchFilters" hidden>
+                <span class="srch-filters-title">Looking for:</span>
+                <select id="searchTarget" aria-label="What to search">
+                    <option value="checkpoints">Checkpoints</option>
+                    <option value="recommendations">Recommendations</option>
+                    @if (!isClient)
+                    {
+                        <option value="pending">Pending actions</option>
+                    }
+                    <option value="reports">Reports</option>
+                </select>
+                <span id="searchChips" class="srch-chips"></span>
+                <span class="srch-by" id="searchBy"></span>
+            </div>
+
+            <div class="srch-notice" id="searchNotice" hidden></div>
+            <div class="srch-status" id="searchStatus" hidden></div>
+            <div id="searchResults"></div>
+        </main>
+    </div>
+    <script src="~/js/ihm-search.js" asp-append-version="true"></script>
+</body>
+</html>
