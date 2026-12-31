@@ -982,6 +982,30 @@ namespace Survery_Certification_App_Consume.Controllers
             }
         }
 
+        // AI check of the checkpoint's photos for visible defects (backend + Gemini). Read-only.
+        [HttpPost]
+        public async Task<IActionResult> CheckPhotosWithAi(int checkpointId)
+        {
+            var client = CreateApiClient();
+            client.Timeout = TimeSpan.FromSeconds(120);
+            try
+            {
+                var response = await client.PostAsJsonAsync($"ihm-survey/checkpoints/{checkpointId}/ai-photo-check", new { });
+                var body = await response.Content.ReadAsStringAsync();
+                if (!response.IsSuccessStatusCode)
+                {
+                    Response.StatusCode = (int)response.StatusCode;
+                    return Content(string.IsNullOrWhiteSpace(body) ? "AI photo check is not available right now." : body);
+                }
+                return Content(body, "application/json");
+            }
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+            {
+                Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
+                return Content("AI photo check is not available right now. Please try again.");
+            }
+        }
+
         public class RemarkSuggestionRequest
         {
             public string? Remarks { get; set; }
