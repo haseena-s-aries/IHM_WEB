@@ -73,6 +73,11 @@
     }
 
     // ---------------------------------------------------------------- filters
+    const PENDING = {
+        notMarked: "Not marked on layout", noLayout: "Layout not uploaded", noPhoto: "Missing photo",
+        noQuantity: "Missing quantity", sampleNumber: "Sample/visual number", notDecided: "S/V not decided",
+        noResult: "Result missing", remarks: "Remarks missing or vague",
+    };
     function chipList(f) {
         const list = [];
         (f.keywords || []).forEach((k, i) => list.push({ text: `“${k}”`, remove: () => f.keywords.splice(i, 1) }));
@@ -86,6 +91,7 @@
         add(f.jobNumber, `Job: ${f.jobNumber}`, "jobNumber");
         add(f.area, `Area: ${f.area}`, "area");
         add(f.sampleType, f.sampleType === "S" ? "Samples" : "Visual", "sampleType");
+        add(f.pendingType, PENDING[f.pendingType] || f.pendingType, "pendingType");
         if (f.from || f.to) list.push({ text: `Date: ${f.from || "…"} to ${f.to || "…"}`, remove: () => { f.from = null; f.to = null; } });
         return list;
     }
@@ -111,6 +117,7 @@
     targetSel.addEventListener("change", () => {
         if (!lastFilters) return;
         lastFilters.target = targetSel.value;
+        if (targetSel.value !== "pending") lastFilters.pendingType = null;
         rerun();
     });
 
