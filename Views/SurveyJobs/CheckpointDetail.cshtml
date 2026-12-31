@@ -374,6 +374,56 @@
             padding: 2px 8px;
         }
 
+        .pc-photo {
+            display: flex;
+            gap: 12px;
+            align-items: flex-start;
+            padding: 10px 0;
+            border-top: 1px dashed #d0bfff;
+        }
+
+            .pc-photo img {
+                width: 84px;
+                height: 64px;
+                object-fit: cover;
+                border-radius: 8px;
+                flex: 0 0 auto;
+                background: #eef2f7;
+            }
+
+            .pc-photo ul {
+                margin: 4px 0 0;
+                padding-left: 18px;
+                font-size: 13.5px;
+            }
+
+        .pc-num {
+            font-size: 11px;
+            font-weight: 800;
+            letter-spacing: .6px;
+            color: #607d9a;
+            text-transform: uppercase;
+        }
+
+        .pc-conf {
+            font-size: 11px;
+            font-weight: 700;
+            border-radius: 999px;
+            padding: 1px 7px;
+            margin-left: 6px;
+            background: #f1f3f5;
+            color: #495057;
+        }
+
+            .pc-conf.High { background: #ffe3e3; color: #c92a2a; }
+            .pc-conf.Medium { background: #fff3bf; color: #a6750b; }
+
+        .pc-summary {
+            font-size: 14px;
+            margin: 8px 0 4px;
+            color: #0d1b2a;
+        }
+
         .voice-lang {
             display: inline-flex;
             align-items: center;
@@ -1449,7 +1499,12 @@
                     <button id="downloadAllBtn" class="download-all-btn" type="button" onclick="downloadAllPhotos(this)">
                         <i class="fa-solid fa-download"></i> Download all
                     </button>
+                    <button id="aiPhotoCheckBtn" class="ai-btn" type="button" style="display:none" title="Look for visible defects in these photos">
+                        <i class="fa-solid fa-wand-magic-sparkles"></i> <span>Check photos with AI</span>
+                    </button>
                 </div>
+                <div class="ai-hint" id="aiPhotoHint"></div>
+                <div class="ai-panel" id="aiPhotoPanel" aria-live="polite"></div>
                 <div id="photoGrid" class="photo-grid"></div>
                 <div id="photoEmpty" class="empty-state">No checkpoint images uploaded yet</div>
             </div>
@@ -2604,6 +2659,8 @@
             empty.style.display = photos.length ? "none" : "block";
             const downloadAll = document.getElementById("downloadAllBtn");
             if (downloadAll) downloadAll.style.display = photos.length ? "inline-flex" : "none";
+            const aiPhotoBtn = document.getElementById("aiPhotoCheckBtn");
+            if (aiPhotoBtn) aiPhotoBtn.style.display = photos.length ? "inline-flex" : "none";
             photos.forEach(photo => {
                 const id = getValue(photo, "id", "Id");
                 const path = getValue(photo, "filePath", "FilePath");
@@ -2661,6 +2718,92 @@
         renderPhotos(updatedPhotos);
         document.getElementById("photoGrid").dataset.loaded = "true";
         });
+        // ---- AI photo check: possible visible defects (suggestion only) ----
+        (function () {
+            const button = document.getElementById("aiPhotoCheckBtn");
+            const panel = document.getElementById("aiPhotoPanel");
+            const hint = document.getElementById("aiPhotoHint");
+            if (!button || !panel) return;
+            const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+            const say = (text, isError) => { hint.textContent = text || ""; hint.style.color = isError ? "#d6336c" : ""; };
+            const close = () => { panel.classList.remove("open"); panel.innerHTML = ""; };
+
+            function setBusy(busy) {
+                button.disabled = busy;
+                button.querySelector("span").textContent = busy ? "Checking photos..." : "Check photos with AI";
+                button.querySelector("i").className = busy ? "fa-solid fa-spinner fa-spin" : "fa-solid fa-wand-magic-sparkles";
+            }
+
+            function photoSrc(id) {
+                const p = (typeof currentPhotos !== "undefined" ? currentPhotos : []).find(x => Number(getValue(x, "id", "Id")) === Number(id));
+                if (!p) return "";
+                const path = getValue(p, "appendixThreeEditedFilePath", "AppendixThreeEditedFilePath") || getValue(p, "filePath", "FilePath");
+                return path ? normalizeUrl(path) : "";
+            }
+
+            function render(r) {
+                const rows = (r.photos || []).map((p, i) => {
+                    const src = photoSrc(p.photoId);
+                    const body = !p.usable
+                        ? `<div class="ai-hint">${esc(p.unusableReason || "The photo is not clear enough to check.")}</div>`
+                        : (p.findings || []).length
+                            ? `<ul>${p.findings.map(f => `<li>${esc(f.text)}<span class="pc-conf ${esc(f.confidence)}">${esc(f.confidence)}</span></li>`).join("")}</ul>`
+                            : `<div class="ai-hint">No obvious defect visible.</div>`;
+                    const list = typeof currentPhotos !== "undefined" ? currentPhotos : [];
+                    const pos = list.findIndex(x => Number(getValue(x, "id", "Id")) === Number(p.photoId));
+                    const n = pos >= 0 ? pos + 1 : i + 1;
+                    return `<div class="pc-photo">${src ? `<img src="${esc(src)}" alt="Photo ${n}" />` : ""}<div><div class="pc-num">Photo ${n}</div>${body}</div></div>`;
+                }).join("");
+                const skipped = r.skipped ? `<div class="ai-note">${r.skipped} photo(s) could not be checked (unreadable, or more than 10 photos).</div>` : "";
+                panel.innerHTML = `
+                    <div class="ai-panel-head"><span><i class="fa-solid fa-wand-magic-sparkles"></i> AI photo check</span><span class="ai-badge">AI-assisted</span></div>
+                    <div class="pc-summary">${esc(r.summary)}</div>
+                    ${rows}${skipped}
+                    <div class="ai-actions">
+                        ${r.suggestedRemark ? '<button type="button" class="primary" data-pc-add>Add to Remarks</button>' : ""}
+                        <button type="button" data-pc-close>Dismiss</button>
+                    </div>
+                    <div class="ai-footer"><span>AI suggestion only: confirm each issue on the photos and edit the remark before saving. Lighting and camera angle affect accuracy.</span><span>Model: ${esc(r.model || "")}</span></div>`;
+                panel.classList.add("open");
+                say("Review the AI photo check below.");
+                panel.querySelector("[data-pc-close]").addEventListener("click", () => { close(); say(""); });
+                const add = panel.querySelector("[data-pc-add]");
+                if (add) add.addEventListener("click", () => {
+                    const box = document.getElementById("remarks");
+                    if (!box) return;
+                    const before = box.value.replace(/\s+$/, "");
+                    box.value = before ? `${before} ${r.suggestedRemark}` : r.suggestedRemark;
+                    box.dispatchEvent(new Event("input", { bubbles: true }));
+                    close();
+                    say("Added to Remarks on the Details tab. Check and edit it there, then press Save.");
+                });
+            }
+
+            button.addEventListener("click", async () => {
+                setBusy(true);
+                say("Checking photos... this can take a few seconds.");
+                close();
+                try {
+                    const response = await fetch(`/SurveyJobs/CheckPhotosWithAi?checkpointId=${checkpointContext.checkpointId}`, {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: "{}"
+                    });
+                    const text = await response.text();
+                    if (!response.ok) {
+                        const msg = (text || "").replace(/^"|"$/g, "");
+                        say(msg && msg.length < 200 ? msg : "AI photo check is not available right now.", true);
+                        return;
+                    }
+                    render(JSON.parse(text));
+                } catch {
+                    say("AI photo check is not available right now. Please try again.", true);
+                } finally {
+                    setBusy(false);
+                }
+            });
+        })();
+
         document.getElementById("photoInput").addEventListener("change", async event => {
             const files = Array.from(event.target.files || []);
             if (!files.length) return;
